@@ -88,6 +88,17 @@
                 <span class="loved-mark" aria-hidden="true"><%= String(t.name || '').trim().charAt(0) %></span>
                 <span class="loved-who"><strong><%= t.name %></strong><% if (t.detail) { %><span><%= t.detail %></span><% } %></span>
               </figcaption>
+              <% if (t.productTabs.length) { %>
+                <div class="text-tabs loved-products">
+                  <% t.productTabs.forEach(function (product) { %>
+                    <% if (product.href) { %>
+                      <a class="text-tab" href="<%= product.href %>" target="_blank" rel="noopener"><%= shopName(product.name) %></a>
+                    <% } else { %>
+                      <span class="text-tab"><%= shopName(product.name) %></span>
+                    <% } %>
+                  <% }) %>
+                </div>
+              <% } %>
             </figure>
           <% }) %>
         </div>

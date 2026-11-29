@@ -827,7 +827,7 @@ app.get('/', (req, res) => {
     const bi = HOME_COLLECTION_ORDER.indexOf(b.slug);
     return (ai < 0 ? HOME_COLLECTION_ORDER.length : ai) - (bi < 0 ? HOME_COLLECTION_ORDER.length : bi);
   });
-  const testimonials = db.all('SELECT * FROM testimonials WHERE published = 1 ORDER BY sort_order, id');
+  const testimonials = allTestimonials().filter((row) => Number(row.published));
   res.render('home', { title: 'Home', settings, featured, cats, testimonials });
 });
 
@@ -1916,12 +1916,31 @@ function readTestimonial(body) {
     quote: String(body.quote || '').replace(/\u0000/g, '').trim().slice(0, 600),
     name: String(body.name || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 80),
     detail: String(body.detail || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 80),
+    products: String(body.products || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200),
     published: body.published ? 1 : 0,
   };
 }
 
+function productTabs(text) {
+  const hidden = hiddenCategoryIds();
+  const catalog = db.all('SELECT id, name, slug, launched, category_id FROM products');
+  const names = String(text || '').split(',').map((part) => part.trim()).filter(Boolean);
+  return names.map((name) => {
+    const key = name.toLowerCase();
+    const match = catalog.find((product) => {
+      return shopName(product.name).toLowerCase() === key || String(product.name).toLowerCase() === key;
+    });
+    const onShop = match && Number(match.launched) === 1 && !hidden.has(Number(match.category_id));
+    return { name, href: onShop ? '/product/' + match.slug : '' };
+  });
+}
+
 function allTestimonials() {
-  return db.all('SELECT * FROM testimonials ORDER BY sort_order, id');
+  const rows = db.all('SELECT * FROM testimonials ORDER BY sort_order, id');
+  rows.forEach((row) => {
+    row.productTabs = productTabs(row.products);
+  });
+  return rows;
 }
 
 app.get('/admin/testimonials', requireAdmin, (req, res) => {
@@ -1936,8 +1955,8 @@ app.post('/admin/testimonials', requireAdmin, (req, res) => {
   }
   const max = db.get('SELECT COALESCE(MAX(sort_order), -1) AS m FROM testimonials');
   db.run(
-    'INSERT INTO testimonials (quote, name, detail, rating, published, sort_order, created_at) VALUES (?, ?, ?, 0, ?, ?, ?)',
-    [fields.quote, fields.name, fields.detail, fields.published, Number(max.m) + 1, new Date().toISOString()]
+    'INSERT INTO testimonials (quote, name, detail, products, rating, published, sort_order, created_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?)',
+    [fields.quote, fields.name, fields.detail, fields.products, fields.published, Number(max.m) + 1, new Date().toISOString()]
   );
   db.save();
   req.session.flash = fields.published ? 'Testimonial added to the homepage.' : 'Testimonial saved as a draft.';
@@ -1947,12 +1966,13 @@ app.post('/admin/testimonials', requireAdmin, (req, res) => {
 app.post('/admin/testimonials/:id', requireAdmin, (req, res) => {
   const id = Number(req.params.id);
   const fields = readTestimonial(req.body);
+  if (!db.get('SELECT id FROM testimonials WHERE id = ?', [id])) return res.redirect('/admin/testimonials');
   if (!fields.quote || !fields.name) {
     req.session.flash = 'A testimonial needs the customer’s words and a name.';
     return res.redirect('/admin/testimonials#t-' + id);
   }
-  db.run('UPDATE testimonials SET quote = ?, name = ?, detail = ?, published = ? WHERE id = ?', [
-    fields.quote, fields.name, fields.detail, fields.published, id,
+  db.run('UPDATE testimonials SET quote = ?, name = ?, detail = ?, products = ?, published = ? WHERE id = ?', [
+    fields.quote, fields.name, fields.detail, fields.products, fields.published, id,
   ]);
   db.save();
   req.session.flash = 'Testimonial updated.';
