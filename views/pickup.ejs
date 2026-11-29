@@ -3,8 +3,8 @@
 <main>
   <section class="page-hero plain">
     <div class="still-wrap">
-      <p class="eyebrow">Arrival</p>
-      <h1>Click & Collect</h1>
+      <p class="eyebrow">Click & Collect</p>
+      <h1>Rangiora, New Zealand</h1>
     </div>
   </section>
   <section class="section" style="padding-top:2rem;">
@@ -17,7 +17,7 @@
       <article>
         <% if (settings.pickup_lead) { %><p><%= settings.pickup_lead %></p><% } %>
         <%- include('partials/prose-blocks', { blocks: contentBlocks(settings.pickup_body) }) %>
-        <div class="text-tabs"><a class="text-tab" href="/returns" target="_blank" rel="noopener">Read the Returns Policy</a></div>
+        <p class="pickup-returns"><a href="/returns">Read the Returns</a></p>
       </article>
     </div>
   </section>
