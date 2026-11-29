@@ -58,9 +58,9 @@
                 <% if (errors.email) { %><p class="field-error" id="email-error"><%= errors.email %></p><% } %>
               </div>
               <div class="span-2">
-                <label for="topic">What it’s about</label>
+                <label for="topic">What is your note about?</label>
                 <select id="topic" name="topic" required<% if (errors.topic) { %> aria-invalid="true" aria-describedby="topic-error"<% } %>>
-                  <option value="">Choose one</option>
+                  <option value="">Please choose one.</option>
                   <% topics.forEach(function (item) { %>
                     <option value="<%= item %>"<%= note.topic === item ? ' selected' : '' %>><%= item %></option>
                   <% }) %>
