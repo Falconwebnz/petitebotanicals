@@ -7,24 +7,27 @@
     </div>
   </section>
   <section class="section" style="padding-top:2rem;">
-    <div class="still-wrap contact-layout">
+    <div class="still-wrap contact-layout<% if (sent) { %> contact-layout--sent<% } %>">
       <figure class="contact-photo">
         <img src="/images/brand/tea-in-nature.jpg" alt="A smiling woman sitting in a sunlit meadow, holding a cup of tea" oncontextmenu="return false;">
       </figure>
       <div class="contact-card">
         <% if (sent && testimonialSent) { %>
-          <h2>Thank you.</h2>
-          <p>We’ll read your words. If they fit, we’ll add them under Loved by Customers, with your name.</p>
-          <p class="fine">It does not appear on the homepage until we’ve read it.</p>
-          <p class="form-actions"><a class="btn-line" href="/contact">Send another note</a></p>
+          <div class="note-thanks" role="status" aria-live="polite">
+            <h2>Thank you.</h2>
+            <p>We’ll read your words. If they fit, we’ll add them under Loved by Customers, with your name.</p>
+            <p class="fine">It does not appear on the homepage until we’ve read it.</p>
+            <p class="form-actions"><a class="btn-line" href="/contact">Send another note</a></p>
+          </div>
         <% } else if (sent) { %>
-          <h2>Thank you.</h2>
-          <p>Your note is with us. We read it ourselves and reply by email.</p>
-          <p class="fine">We’ll reply from <a href="mailto:<%= inbox %>"><%= inbox %></a>.</p>
-          <p class="form-actions"><a class="btn-line" href="/contact">Send another note</a></p>
+          <div class="note-thanks" role="status" aria-live="polite">
+            <h2>Thank you — your note has been sent.</h2>
+            <p>We’ll reply to the email address you provided as soon as we can. We won’t add you to a mailing list.</p>
+            <p class="form-actions"><a class="btn-line" href="/shop" target="_blank" rel="noopener">Back to the shop</a></p>
+          </div>
         <% } else { %>
-          <h2>Send a Note.</h2>
-          <p>Tell us what you need. To buy, use the shop. We’ll reply as soon as we can, and we won’t add you to a mailing list.</p>
+          <h2>Send a Note</h2>
+          <p>Tell us what you need. To place an order, please use the shop. We’ll reply as soon as we can, and we won’t add you to a mailing list.</p>
           <% if (limited) { %>
             <div class="notice" role="alert">
               <strong>That’s a few notes close together.</strong>
