@@ -285,12 +285,11 @@ function deliveryCopy() {
 }
 
 function ensurePageCopy() {
-  const settings = settingsMap();
   let changed = false;
   Object.keys(PAGE_COPY).forEach((name) => {
     const existing = db.get('SELECT name FROM settings WHERE name = ?', [name]);
     if (existing) return;
-    const fallback = name === 'pickup_lead' ? settings.lockbox_note || PAGE_COPY.pickup_lead : PAGE_COPY[name];
+    const fallback = PAGE_COPY[name];
     db.run('INSERT INTO settings (name, value) VALUES (?, ?)', [name, fallback]);
     changed = true;
   });
@@ -373,9 +372,14 @@ function ensureLocalCollection() {
       'At checkout, give us the mobile number you want us to text. The padlock code is the last four digits of that number.\n\nWhen your order is in the lockbox, we text you to say it is ready, and where to collect it.',
     ],
     ['Leave the name for the collection at checkout, or add a time that suits you.', ''],
+    [
+      'There is no national delivery just yet, so collecting your order saves the shipping charge.\n\nAt checkout, give us the mobile number you want us to text. The padlock code is the last four digits of that number.\n\nWhen your order is in the lockbox, we text you to say it is ready, and where to collect it.',
+      'Collect your order in Rangiora. Your order will be placed in a secure lockbox on the property, secured with a padlock.\n\nAt checkout, enter the mobile number you would like us to text. Your padlock code will be the last four digits of that number.\n\nOnce your order is ready, we’ll text you with the collection address and instructions.\n\nNational delivery is not available yet, so Click & Collect saves the shipping charge.',
+    ],
   ]) || changed;
   changed = patchSetting('pickup_lead', [
     ['A lock box is available for local pickups.', 'A lockbox on the property, with a padlock.'],
+    ['A lockbox on the property, with a padlock.', ''],
   ]) || changed;
   changed = patchSetting('pickup_aside', [
     ['Local collection, or delivery nationwide.', 'Studio collection in Rangiora.'],
