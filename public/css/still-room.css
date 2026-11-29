@@ -1432,6 +1432,8 @@ code, kbd {
 }
 .about-layout li { margin: 0.4rem 0; }
 .about-layout article .text-tabs { margin-top: 5.25rem; }
+.pickup-returns { margin: 1.15rem 0 0; }
+.pickup-returns a { text-decoration: underline; text-underline-offset: 0.18em; }
 
 .standard-marks { margin: 1.75rem 0 0.4rem; }
 .standard-marks p { margin: 0 0 1.15rem; max-width: 40rem; }
