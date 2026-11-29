@@ -2057,10 +2057,13 @@ textarea { min-height: 110px; }
 }
 .contact-card h2 {
   font-size: clamp(2rem, 3vw, 2.6rem);
-  line-height: 1.1;
+  line-height: 1.15;
   margin: 0 0 0.7rem;
 }
 .contact-card > p { margin: 0 0 0.85rem; }
+.note-thanks p { margin: 0 0 0.85rem; }
+.note-thanks .fine { margin-top: 0; }
+.note-thanks .form-actions { margin: 0.35rem 0 0; }
 .contact-fields {
   display: grid;
   gap: 0.15rem 1rem;
@@ -2126,6 +2129,8 @@ textarea { min-height: 110px; }
 }
 
 @media (max-width: 991.98px) {
+  .contact-layout--sent .contact-card { order: -1; }
+  .contact-layout--sent .contact-photo img { height: min(34vh, 260px); }
   .loved-card { flex-basis: calc((100% - 1.25rem) / 2); }
   .loved-track::after { flex-basis: calc(100% - ((100% - 1.25rem) / 2)); }
   .desktop-buy { display: none; }
