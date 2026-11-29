@@ -1921,7 +1921,7 @@ function readTestimonial(body) {
   };
 }
 
-function productTabs(text) {
+function productLines(text) {
   const hidden = hiddenCategoryIds();
   const catalog = db.all('SELECT id, name, slug, launched, category_id FROM products');
   const names = String(text || '').split(',').map((part) => part.trim()).filter(Boolean);
@@ -1938,7 +1938,7 @@ function productTabs(text) {
 function allTestimonials() {
   const rows = db.all('SELECT * FROM testimonials ORDER BY sort_order, id');
   rows.forEach((row) => {
-    row.productTabs = productTabs(row.products);
+    row.productLines = productLines(row.products);
   });
   return rows;
 }

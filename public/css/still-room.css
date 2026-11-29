@@ -1731,20 +1731,21 @@ textarea { min-height: 110px; }
 }
 .loved-card figcaption strong { font-weight: 500; letter-spacing: 0.04em; }
 .loved-who span { font-size: 0.875rem; color: var(--ink-soft); }
-.loved-products { margin-top: 0.95rem; }
-.loved-products .text-tab {
-  padding: 0.42rem 0.78rem;
-  font-size: 0.86rem;
+.loved-products {
+  margin-top: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
 }
-.loved-products span.text-tab,
-.loved-products span.text-tab:nth-child(2),
-.loved-products span.text-tab:nth-child(3),
-.loved-products span.text-tab:hover {
-  cursor: default;
-  background: transparent;
-  color: var(--olive) !important;
-  border-color: var(--line);
+.loved-product {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  text-decoration: none;
 }
+a.loved-product:hover,
+a.loved-product:focus-visible { color: var(--green); }
 .loved-waiting {
   max-width: 36rem;
   margin: 0 auto;
