@@ -1013,7 +1013,7 @@ app.get('/pickup', (req, res) => {
   res.render('pickup', { title: 'Click & Collect', settings: ensurePageCopy() });
 });
 
-const CONTACT_TOPICS = ['An order', 'A product or fragrance', 'Local collection', 'A testimonial', 'Something else'];
+const CONTACT_TOPICS = ['An order', 'A product or fragrance', 'Click & Collect', 'A testimonial', 'Something else'];
 const TESTIMONIAL_TOPIC = 'A testimonial';
 const contactHits = new Map();
 
