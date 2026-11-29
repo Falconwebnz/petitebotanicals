@@ -5,7 +5,7 @@
   <section class="section" style="padding-top:1.4rem;">
     <div class="still-wrap" style="max-width:820px;">
       <h1 class="serif" style="font-size:3rem;">Loved by Customers</h1>
-      <p class="muted">Add a customer’s own words here, with their permission. Notes marked “Show on the homepage” appear in the Loved by Customers band, under the featured products. The town stays on the name line. The product you type appears on its own line under that note. Separate more than one product with a comma. Until one is showing, visitors see a short line and a link to write in. A testimonial sent from the contact page arrives here unticked, so you can read it before it goes on the homepage.</p>
+      <p class="muted">Add a customer’s own words here, with their permission. Notes marked “Show on the homepage” appear in the Loved by Customers band, under the featured products. The town stays on the name line. The product you type appears on its own line under the note on the homepage. Separate more than one product with a comma. Until one is showing, visitors see a short line and a link to write in. A testimonial sent from the contact page arrives here unticked, so you can read it before it goes on the homepage.</p>
       <% var published = testimonials.filter(function (t) { return Number(t.published); }).length; %>
       <p class="muted"><strong><%= published %></strong> of <%= testimonials.length %> on the homepage.</p>
       <% testimonials.forEach(function (t, index) { %>
@@ -14,7 +14,7 @@
           <textarea id="quote-<%= t.id %>" name="quote" maxlength="600" required><%= t.quote %></textarea>
           <label for="name-<%= t.id %>">Name</label>
           <input id="name-<%= t.id %>" name="name" type="text" maxlength="80" required value="<%= t.name %>">
-          <label for="detail-<%= t.id %>">Town (optional)</label>
+          <label for="detail-<%= t.id %>">Town or product (optional)</label>
           <input id="detail-<%= t.id %>" name="detail" type="text" maxlength="80" value="<%= t.detail || '' %>">
           <label for="products-<%= t.id %>">Product (optional)</label>
           <input id="products-<%= t.id %>" name="products" type="text" maxlength="200" value="<%= t.products || '' %>" placeholder="For example, Aurielle, Ember">
@@ -37,7 +37,7 @@
         <textarea id="new-quote" name="quote" maxlength="600" required></textarea>
         <label for="new-name">Name</label>
         <input id="new-name" name="name" type="text" maxlength="80" required placeholder="For example, Sarah M.">
-        <label for="new-detail">Town (optional)</label>
+        <label for="new-detail">Town or product (optional)</label>
         <input id="new-detail" name="detail" type="text" maxlength="80" placeholder="For example, Rangiora">
         <label for="new-products">Product (optional)</label>
         <input id="new-products" name="products" type="text" maxlength="200" placeholder="For example, Aurielle, Ember">
