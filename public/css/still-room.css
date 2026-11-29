@@ -100,6 +100,32 @@ a:hover { color: var(--terracotta); }
   min-height: calc(100dvh - 2.3rem);
 }
 
+.has-hero-header .hero-screen {
+  display: flex;
+  flex-direction: column;
+  margin-top: -100px;
+  min-height: calc(100vh - 2.3rem);
+  min-height: calc(100dvh - 2.3rem);
+}
+
+.has-hero-header .hero-screen .hero {
+  flex: 1 1 auto;
+  margin-top: 0;
+  min-height: auto;
+}
+
+.has-hero-header .hero-screen .hero-actions {
+  padding-bottom: clamp(1.35rem, 4vh, 2.75rem);
+}
+
+/* Below 640px the top bar wraps to two lines, about 3.5rem. */
+@media (max-width: 639.98px) {
+  .has-hero-header .hero-screen {
+    min-height: calc(100vh - 3.5rem);
+    min-height: calc(100dvh - 3.5rem);
+  }
+}
+
 .has-hero-header .hero-inner {
   padding-top: calc(100px + 7vh);
 }
@@ -539,6 +565,68 @@ a:hover { color: var(--terracotta); }
   text-align: center;
   padding: 0.7rem 1rem;
   font-size: 0.92rem;
+}
+
+.collect-banner {
+  flex: none;
+  background: var(--paper-2);
+  color: var(--ink);
+  border-top: 1px solid var(--gold);
+  border-bottom: 1px solid var(--line);
+}
+
+.collect-banner-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.35rem 1.5rem;
+  padding: 0.9rem 0 1rem;
+}
+
+.collect-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.collect-banner p { margin: 0; }
+
+.collect-banner-title {
+  font-size: clamp(1.45rem, 2.4vw, 1.85rem);
+  line-height: 1.15;
+  color: var(--green-deep);
+}
+
+.collect-banner-place { white-space: nowrap; }
+
+.collect-banner-copy p:last-child {
+  color: var(--ink-soft);
+  font-size: 0.98rem;
+  line-height: 1.45;
+}
+
+.collect-banner-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.2rem 0;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+@media (min-width: 760px) {
+  .collect-banner-inner {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+    padding: 0.75rem 0;
+  }
+
+  .collect-banner-link { margin-left: auto; }
 }
 
 .hero {

@@ -1,6 +1,7 @@
 <%- include('partials/head') %>
 <%- include('partials/header') %>
 <main>
+  <div class="hero-screen">
   <section class="hero" aria-label="Petite Botanicals">
     <img class="hero-photo hero-photo--meadow" src="<%= liveImage(settings.hero_image) || '/images/brand/meadow.jpg' %>" alt="Red-haired woman in a white-flower meadow" fetchpriority="high" oncontextmenu="return false;">
     <div class="hero-scrim"></div>
@@ -13,6 +14,16 @@
       </div>
     </div>
   </section>
+  <aside class="collect-banner" aria-label="Click and Collect">
+    <div class="still-wrap collect-banner-inner">
+      <div class="collect-banner-copy">
+        <p class="serif collect-banner-title">Click &amp; Collect only — <span class="collect-banner-place">Rangiora, New Zealand</span></p>
+        <p>Order online and collect from our secure lockbox. National delivery coming soon.</p>
+      </div>
+      <a class="collect-banner-link" href="/pickup" target="_blank" rel="noopener">Collection details</a>
+    </div>
+  </aside>
+  </div>
 
   <section class="section collection-intro">
     <div class="still-wrap">
