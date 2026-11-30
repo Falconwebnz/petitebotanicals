@@ -4,7 +4,7 @@
   <section class="page-hero plain">
     <div class="still-wrap">
       <p class="eyebrow">Checkout</p>
-      <h1><%= stripeLive ? 'Checkout' : 'Stripe test checkout' %></h1>
+      <h1>Checkout</h1>
     </div>
   </section>
   <section class="section" style="padding-top:1.4rem;">
@@ -20,8 +20,8 @@
         <p class="buy-price"><%= nzd(cart.subtotal) %></p>
         <% if (!stripeReady) { %>
           <div class="notice">
-            <strong>The Stripe secret key is not available to this server.</strong>
-            <p>The basket is saved. On Render, set <code>PETITEBOTANICALS_KEY</code> or <code>STRIPE_SECRET_KEY</code>, or add a secret file named <code>SK</code>. The secret starts with <code>sk_test_</code> or <code>sk_live_</code>. A publishable key, starting with <code>pk_</code>, does not turn checkout on.</p>
+            <strong>Payment is not available just now.</strong>
+            <p>Your basket is saved. Please try again shortly.</p>
           </div>
         <% } %>
         <% if (stripeError) { %>
@@ -57,13 +57,9 @@
               </div>
             <% } %>
           </div>
-          <button class="btn-still" type="submit" <%= stripeReady ? '' : 'disabled' %>>Continue to Stripe</button>
+          <button class="btn-still" type="submit" <%= stripeReady ? '' : 'disabled' %>>Pay now</button>
         </form>
-        <% if (stripeLive) { %>
-          <p class="fine">Currency is NZD. Payment is taken by Stripe. We do not store your card number.</p>
-        <% } else { %>
-          <p class="fine">Currency is NZD. Stripe is used in test mode. Do not enter a real card.</p>
-        <% } %>
+        <p class="fine">Prices are in New Zealand dollars. We do not store your card number.</p>
         <%- include('partials/policy-links') %>
         <script>
           (function () {

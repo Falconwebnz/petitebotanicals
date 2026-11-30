@@ -1516,13 +1516,11 @@ app.post('/checkout', async (req, res) => {
     }
     return res.redirect(303, session.url);
   } catch (err) {
-    const rejected = /api[_ ]?key|Invalid API Key|No such API key/i.test(err.message || '');
+    console.error('Checkout could not start.');
     return res.status(502).render('checkout', checkoutLocals(cart, {
       saved,
       stripeReady: true,
-      stripeError: rejected
-        ? 'Stripe rejected the secret key. Use the secret key (it starts with sk_test_ or sk_live_) in PETITEBOTANICALS_KEY or STRIPE_SECRET_KEY.'
-        : 'Stripe could not open a test checkout. The basket is still here.',
+      stripeError: 'Payment could not be started. Your basket is still here.',
     }));
   }
 });
