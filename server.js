@@ -19,6 +19,31 @@ const publicUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '
 app.set('trust proxy', 1);
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
+
+// Registered before the form parser so the raw body is still available for the signature.
+app.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }), (req, res) => {
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET || '';
+  if (!webhookSecret || !stripeReady()) {
+    return res.status(503).type('text').send('Stripe webhook is not configured.');
+  }
+  let event;
+  try {
+    const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+    event = stripe.webhooks.constructEvent(req.body, req.headers['stripe-signature'], webhookSecret);
+  } catch (err) {
+    return res.status(400).type('text').send('Webhook signature was not valid.');
+  }
+  if (event.type === 'checkout.session.completed') {
+    try {
+      applyPaidCheckoutSession(event.data.object);
+    } catch (err) {
+      console.error('Stripe webhook could not record the paid order.');
+      return res.status(500).type('text').send('Order was not recorded.');
+    }
+  }
+  res.json({ received: true });
+});
+
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 app.use(express.static(path.join(__dirname, 'public'), {
   etag: true,
@@ -227,6 +252,32 @@ function rememberOrderItems(orderId, cart) {
   db.save();
 }
 
+function orderIdFromCheckoutSession(session) {
+  if (!session || !session.id) return 0;
+  const bySession = db.get('SELECT id FROM orders WHERE stripe_session_id = ?', [session.id]);
+  if (bySession) return bySession.id;
+  const fromMeta = Number(session.metadata && session.metadata.order_id) || 0;
+  if (!fromMeta) return 0;
+  const row = db.get('SELECT id, stripe_session_id FROM orders WHERE id = ?', [fromMeta]);
+  if (!row) return 0;
+  if (row.stripe_session_id && row.stripe_session_id !== session.id) return 0;
+  return row.id;
+}
+
+function applyPaidCheckoutSession(session) {
+  if (!session || session.payment_status !== 'paid') return false;
+  const orderId = orderIdFromCheckoutSession(session);
+  if (!orderId) return false;
+  const row = db.get('SELECT stripe_session_id FROM orders WHERE id = ?', [orderId]);
+  if (row && !row.stripe_session_id) {
+    db.run('UPDATE orders SET stripe_session_id = ? WHERE id = ?', [session.id, orderId]);
+    db.save();
+  }
+  takeStockForPaidOrder(orderId);
+  const order = db.get('SELECT status, stock_applied FROM orders WHERE id = ?', [orderId]);
+  return !!(order && order.status === 'paid' && Number(order.stock_applied));
+}
+
 function takeStockForPaidOrder(orderId) {
   if (!orderId) return;
   const order = db.get('SELECT * FROM orders WHERE id = ?', [orderId]);
@@ -251,6 +302,10 @@ function takeStockForPaidOrder(orderId) {
 function stripeReady() {
   const key = process.env.STRIPE_SECRET_KEY || '';
   return key.startsWith('sk_test_') || key.startsWith('sk_live_');
+}
+
+function stripeLive() {
+  return (process.env.STRIPE_SECRET_KEY || '').startsWith('sk_live_');
 }
 
 const LOCAL_COLLECTION_ONLY = true;
@@ -615,6 +670,7 @@ function checkoutLocals(cart, opts) {
     title: 'Checkout',
     cart,
     stripeReady: Object.prototype.hasOwnProperty.call(opts, 'stripeReady') ? opts.stripeReady : stripeReady(),
+    stripeLive: stripeLive(),
     stripeError: opts.stripeError || null,
     copy: deliveryCopy(),
     localCollection: LOCAL_COLLECTION_ONLY,
@@ -1439,14 +1495,8 @@ app.get('/checkout/success', async (req, res) => {
     try {
       const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
       const session = await stripe.checkout.sessions.retrieve(String(req.query.session_id));
-      paid = session.payment_status === 'paid' || session.status === 'complete';
+      paid = applyPaidCheckoutSession(session);
       if (paid) {
-        let orderId = Number(req.session.draftOrderId) || 0;
-        if (!orderId) {
-          const row = db.get('SELECT id FROM orders WHERE stripe_session_id = ?', [session.id]);
-          if (row) orderId = row.id;
-        }
-        takeStockForPaidOrder(orderId);
         req.session.cart = [];
         delete req.session.draftOrderId;
         delete req.session.fulfilment;
