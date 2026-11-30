@@ -48,7 +48,7 @@
           <p class="eyebrow">Subtotal</p>
           <p class="buy-price"><%= nzd(cart.subtotal) %></p>
           <p class="fine">New Zealand dollars. Click and collect from the lockbox in Rangiora.</p>
-          <p class="fine delivery-quiet"><%= copy.lockbox_note %></p>
+          <p class="fine delivery-quiet">Click Checkout, then enter the last four digits of your mobile number in the Padlock Code box.<br>We’ll text you when your order is in the lockbox.</p>
           <% if (stockProblems && stockProblems.length) { %>
             <div class="notice"><strong>Stock has changed.</strong> <%= stockProblems.join(' ') %> Update the basket before checkout.</div>
           <% } %>
