@@ -1147,6 +1147,16 @@ code, kbd {
   z-index: 1;
 }
 .story-mark .logo-clip { width: 148px; height: 148px; margin: 0 auto 0.85rem; flex: none; }
+.about-layout .collect-mark { padding: 0 0 1.25rem; justify-content: flex-start; }
+.collect-mark .collect-box {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+  margin: 0 0 1rem;
+}
+.collect-mark > p { padding: 0 1.15rem; }
 .story-mark p { margin: 0; }
 .story-mark p + p { margin-top: 0.45rem; }
 .about-layout .story-photo-frame {
