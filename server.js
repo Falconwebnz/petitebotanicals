@@ -152,6 +152,19 @@ function saveHidden(slug, on) {
   putSetting('hidden_' + slug, on ? '1' : '0');
 }
 
+function categoryStaysHidden(body, existing) {
+  if (body.visibility === 'desk') return true;
+  if (body.visibility === 'shop') return false;
+  if (body.hidden) return true;
+  return existing ? isHidden(existing) : true;
+}
+
+function categorySavedFlash(name, hidden, comingSoon) {
+  if (hidden) return name + ' saved. It is off the website.';
+  if (comingSoon) return name + ' is on the website as Coming Soon.';
+  return name + ' is on the website.';
+}
+
 function settingsMap() {
   const rows = db.all('SELECT name, value FROM settings');
   const out = {};
@@ -1943,11 +1956,12 @@ app.post('/admin/categories', requireAdmin, (req, res) => {
       'INSERT INTO categories (slug, name, intro, hero_image, sort_order, about_title) VALUES (?, ?, ?, ?, ?, ?)',
       [slug, name, intro, hero, Number(max && max.m) + 1, about]
     );
-    saveHidden(slug, req.body.hidden);
+    const hidden = categoryStaysHidden(req.body);
+    saveHidden(slug, hidden);
     saveComingSoon(slug, req.body.coming_soon);
     saveHomeLine(slug, req.body.home_line);
     db.save();
-    req.session.flash = name + ' added.';
+    req.session.flash = categorySavedFlash(name, hidden, req.body.coming_soon);
     res.redirect('/admin/categories');
   });
 });
@@ -1996,11 +2010,12 @@ app.post('/admin/categories/:id', requireAdmin, (req, res) => {
       hero,
       id,
     ]);
-    saveHidden(existing.slug, req.body.hidden);
+    const hidden = categoryStaysHidden(req.body, existing);
+    saveHidden(existing.slug, hidden);
     saveComingSoon(existing.slug, req.body.coming_soon);
     saveHomeLine(existing.slug, req.body.home_line);
     db.save();
-    req.session.flash = name + ' updated.';
+    req.session.flash = categorySavedFlash(name, hidden, req.body.coming_soon);
     res.redirect('/admin/categories');
   });
 });

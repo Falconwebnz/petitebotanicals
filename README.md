@@ -33,7 +33,7 @@ Change `ADMIN_USER` and `ADMIN_PASSWORD` in `.env` before the first run if you w
 From the desk you can:
 
 - Add and edit products (name, category, NZD price, size, descriptions, notes, ingredients, how to use, precautions, image, featured, in stock, starter flag)
-- Add and delete categories, and edit each category’s name, intro, hero image, homepage line, Coming Soon flag, and whether it is on the website. A new category stays off the website until that box is unticked. Coming Soon and the notes stay saved either way. A category that still has products cannot be deleted until those products are moved or removed
+- Add and delete categories, and edit each category’s name, intro, hero image, homepage line, and Coming Soon flag. Save category keeps a new category off the website. Show on the website reveals it, and Coming Soon still applies then. The notes stay saved either way. A category that still has products cannot be deleted until those products are moved or removed
 - Edit the homepage kicker, headline, subhead, story teaser, shop intro and hero image
 
 ## Stripe
