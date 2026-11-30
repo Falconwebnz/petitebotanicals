@@ -38,16 +38,18 @@ From the desk you can:
 
 ## Stripe
 
-Set test keys in `.env`. Do not commit real keys, and do not use a live key or a real card.
+Checkout already sends the basket to a Stripe Checkout page in NZD. The secret key is the only key the shop reads. `STRIPE_PUBLISHABLE_KEY` is unused. Do not commit a key, and do not paste one into chat.
 
-```
-STRIPE_SECRET_KEY=sk_test_...
-STRIPE_PUBLISHABLE_KEY=pk_test_...
-```
+1. In the Stripe dashboard, stay in Test mode. Open Developers, then API keys, and copy the secret key. It starts with `sk_test_`.
+2. On the Render service for this site, add `STRIPE_SECRET_KEY` with that value, then redeploy. Render sets `RENDER_EXTERNAL_URL`, which the shop uses for the return pages. For a local run, put the same name in `.env`.
+3. On the live site, add an in-stock product to the basket, enter a mobile number, and continue to Stripe. Pay with the test card `4242 4242 4242 4242`, any future expiry, and any CVC. Do not use a real card while the key starts with `sk_test_`.
+4. A finished payment returns to `/checkout/success`. Cancelling returns to `/checkout/cancel` and keeps the basket.
 
-Currency is NZD. Checkout creates a Stripe Checkout Session. Success and cancel pages are `/checkout/success` and `/checkout/cancel`.
+The success page marks the order paid. Stripe can also call `POST /stripe/webhook` for `checkout.session.completed`, so the order is still marked paid if the customer closes the tab. In Stripe, add that endpoint for `https://petitebotanicals.onrender.com/stripe/webhook`, then set `STRIPE_WEBHOOK_SECRET` to the signing secret (`whsec_...`) and redeploy. Test mode and live mode each have their own signing secret.
 
-If `STRIPE_SECRET_KEY` is missing, the basket still works and checkout explains that Stripe test keys are required. Nothing is charged.
+After a test payment and the webhook both succeed, replace `STRIPE_SECRET_KEY` with the live secret (`sk_live_`) and replace `STRIPE_WEBHOOK_SECRET` with the live endpoint’s signing secret. The checkout page then stops describing the payment as a test. A refund in the Stripe dashboard does not put stock back; adjust that product in the desk.
+
+If `STRIPE_SECRET_KEY` is missing, the basket still works and checkout explains that a Stripe key is required. Nothing is charged.
 
 ## What is seeded
 
