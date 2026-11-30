@@ -32,8 +32,8 @@ Change `ADMIN_USER` and `ADMIN_PASSWORD` in `.env` before the first run if you w
 
 From the desk you can:
 
-- Add and edit products (name, one of the four categories, NZD price, size, descriptions, notes, ingredients, how to use, precautions, image, featured, in stock, starter flag)
-- Edit the intro and hero image of the four fixed categories
+- Add and edit products (name, category, NZD price, size, descriptions, notes, ingredients, how to use, precautions, image, featured, in stock, starter flag)
+- Add and delete categories, and edit each category’s name, intro, hero image, homepage line and Coming Soon flag. A category that still has products cannot be deleted until those products are moved or removed
 - Edit the homepage kicker, headline, subhead, story teaser, shop intro and hero image
 
 ## Stripe

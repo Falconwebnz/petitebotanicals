@@ -107,6 +107,47 @@ function uniqueSlug(name, ignoreId) {
   return base + '-' + Date.now().toString(36);
 }
 
+function categoryName(value) {
+  return String(value || '').replace(/[\r\n\u0000]+/g, ' ').trim().slice(0, 80);
+}
+
+function categoryLine(value) {
+  return String(value || '').replace(/[\r\n\u0000]+/g, ' ').trim().slice(0, 160);
+}
+
+function uniqueCategorySlug(name) {
+  const base = slugify(name);
+  if (!base) return '';
+  let candidate = base;
+  let n = 1;
+  while (n < 100) {
+    if (!db.get('SELECT id FROM categories WHERE slug = ?', [candidate])) return candidate;
+    n += 1;
+    candidate = (base + '-' + n).slice(0, 80);
+  }
+  return (base + '-' + Date.now().toString(36)).slice(0, 80);
+}
+
+function putSetting(name, value) {
+  const existing = db.get('SELECT name FROM settings WHERE name = ?', [name]);
+  if (existing) db.run('UPDATE settings SET value = ? WHERE name = ?', [value, name]);
+  else db.run('INSERT INTO settings (name, value) VALUES (?, ?)', [name, value]);
+}
+
+function saveHomeLine(slug, value) {
+  const name = 'home_line_' + slug;
+  const line = categoryLine(value);
+  if (!line) {
+    db.run('DELETE FROM settings WHERE name = ?', [name]);
+    return;
+  }
+  putSetting(name, line);
+}
+
+function saveComingSoon(slug, on) {
+  putSetting('coming_soon_' + slug, on ? '1' : '0');
+}
+
 function settingsMap() {
   const rows = db.all('SELECT name, value FROM settings');
   const out = {};
@@ -958,11 +999,13 @@ app.get('/', (req, res) => {
     const count = db.get('SELECT COUNT(*) AS n FROM products WHERE category_id = ? AND launched = 1', [cat.id]);
     const video = COLLECTION_VIDEOS[cat.slug] || '';
     const comingSoon = isComingSoon(cat, settings);
+    const customLine = String(settings['home_line_' + cat.slug] || '').trim();
     return Object.assign({}, cat, {
       count: count.n,
       video,
       videoType: video.endsWith('.mov') ? 'video/quicktime' : 'video/mp4',
-      line: comingSoon ? 'Coming soon.' : HOME_COLLECTION_LINES[cat.slug] || '',
+      line: comingSoon ? 'Coming soon.' : (customLine || HOME_COLLECTION_LINES[cat.slug] || ''),
+      still: video ? '' : (liveImage(cat.hero_image) || menuImageFor(cat, settings)),
       comingSoon,
     });
   });
@@ -1846,8 +1889,70 @@ function ensureFaqs() {
 }
 
 app.get('/admin/categories', requireAdmin, (req, res) => {
-  const cats = categories().map((cat) => Object.assign({}, cat, { faqs: faqsFor(cat.id) }));
+  const counts = {};
+  db.all('SELECT category_id, COUNT(*) AS n FROM products GROUP BY category_id').forEach((row) => {
+    counts[row.category_id] = row.n;
+  });
+  const cats = categories().map((cat) => Object.assign({}, cat, {
+    faqs: faqsFor(cat.id),
+    productCount: counts[cat.id] || 0,
+    homeLineDefault: HOME_COLLECTION_LINES[cat.slug] || '',
+  }));
   res.render('admin/categories', { title: 'Categories', cats });
+});
+
+app.post('/admin/categories', requireAdmin, (req, res) => {
+  upload.single('hero_image')(req, res, (err) => {
+    if (err) {
+      req.session.flash = err.message;
+      return res.redirect('/admin/categories');
+    }
+    const name = categoryName(req.body.name);
+    if (!name) {
+      req.session.flash = 'A category needs a name.';
+      return res.redirect('/admin/categories');
+    }
+    const slug = uniqueCategorySlug(name);
+    if (!slug) {
+      req.session.flash = 'Use letters or numbers in the category name.';
+      return res.redirect('/admin/categories');
+    }
+    const intro = String(req.body.intro || '').trim();
+    const about = String(req.body.about_title || '').trim() || (intro ? 'About our ' + name : '');
+    const max = db.get('SELECT COALESCE(MAX(sort_order), 0) AS m FROM categories');
+    const hero = req.file ? storeUpload(req.file) : '';
+    db.run(
+      'INSERT INTO categories (slug, name, intro, hero_image, sort_order, about_title) VALUES (?, ?, ?, ?, ?, ?)',
+      [slug, name, intro, hero, Number(max && max.m) + 1, about]
+    );
+    saveComingSoon(slug, req.body.coming_soon);
+    saveHomeLine(slug, req.body.home_line);
+    db.save();
+    req.session.flash = name + ' added.';
+    res.redirect('/admin/categories');
+  });
+});
+
+app.post('/admin/categories/:id/delete', requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  const existing = Number.isInteger(id) && id > 0 ? db.get('SELECT * FROM categories WHERE id = ?', [id]) : null;
+  if (!existing) return res.redirect('/admin/categories');
+  const count = db.get('SELECT COUNT(*) AS n FROM products WHERE category_id = ?', [id]);
+  const products = count ? Number(count.n) : 0;
+  if (products > 0) {
+    req.session.flash = products + (products === 1 ? ' product is' : ' products are')
+      + ' still in ' + existing.name + '. Move or delete '
+      + (products === 1 ? 'it' : 'them') + ' before removing the category.';
+    return res.redirect('/admin/categories');
+  }
+  db.run('DELETE FROM faqs WHERE category_id = ?', [id]);
+  db.run('DELETE FROM categories WHERE id = ?', [id]);
+  ['coming_soon_', 'menu_image_', 'home_line_'].forEach((prefix) => {
+    db.run('DELETE FROM settings WHERE name = ?', [prefix + existing.slug]);
+  });
+  db.save();
+  req.session.flash = existing.name + ' removed.';
+  res.redirect('/admin/categories');
 });
 
 app.post('/admin/categories/:id', requireAdmin, (req, res) => {
@@ -1859,22 +1964,23 @@ app.post('/admin/categories/:id', requireAdmin, (req, res) => {
       req.session.flash = err.message;
       return res.redirect('/admin/categories');
     }
+    const name = categoryName(req.body.name);
+    if (!name) {
+      req.session.flash = 'A category needs a name.';
+      return res.redirect('/admin/categories');
+    }
     const hero = req.file ? storeUpload(req.file) : existing.hero_image;
-    db.run('UPDATE categories SET about_title = ?, intro = ?, hero_image = ? WHERE id = ?', [
+    db.run('UPDATE categories SET name = ?, about_title = ?, intro = ?, hero_image = ? WHERE id = ?', [
+      name,
       String(req.body.about_title || '').trim(),
       String(req.body.intro || '').trim(),
       hero,
       id,
     ]);
-    const soonName = 'coming_soon_' + existing.slug;
-    const soonValue = req.body.coming_soon ? '1' : '0';
-    if (db.get('SELECT name FROM settings WHERE name = ?', [soonName])) {
-      db.run('UPDATE settings SET value = ? WHERE name = ?', [soonValue, soonName]);
-    } else {
-      db.run('INSERT INTO settings (name, value) VALUES (?, ?)', [soonName, soonValue]);
-    }
+    saveComingSoon(existing.slug, req.body.coming_soon);
+    saveHomeLine(existing.slug, req.body.home_line);
     db.save();
-    req.session.flash = existing.name + ' updated.';
+    req.session.flash = name + ' updated.';
     res.redirect('/admin/categories');
   });
 });
