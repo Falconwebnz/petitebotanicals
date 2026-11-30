@@ -307,13 +307,34 @@ function stripeValue(name) {
   return key;
 }
 
-function stripeSecret() {
-  const names = ['STRIPE_SECRET_KEY', 'PETITEBOTANICALS_KEY'];
-  for (const name of names) {
-    const key = stripeValue(name);
-    if (key.startsWith('sk_test_') || key.startsWith('sk_live_')) return key;
+function stripeFromText(text) {
+  const raw = String(text || '').trim();
+  if (raw.startsWith('sk_test_') || raw.startsWith('sk_live_')) return raw.split(/\s/)[0];
+  const match = raw.match(/sk_(?:live|test)_[A-Za-z0-9]+/);
+  return match ? match[0] : '';
+}
+
+function stripeFromFile() {
+  const candidates = ['/etc/secrets/SK', '/etc/secrets/sk', '/etc/secrets/SK.txt', '/etc/secrets/sk.txt'];
+  for (const file of candidates) {
+    try {
+      if (!fs.existsSync(file)) continue;
+      const key = stripeFromText(fs.readFileSync(file, 'utf8'));
+      if (key) return key;
+    } catch (err) {
+      // The secret file is not readable. Try the next location.
+    }
   }
   return '';
+}
+
+function stripeSecret() {
+  const names = ['STRIPE_SECRET_KEY', 'PETITEBOTANICALS_KEY', 'SK'];
+  for (const name of names) {
+    const key = stripeFromText(stripeValue(name));
+    if (key) return key;
+  }
+  return stripeFromFile();
 }
 
 function stripeReady() {
