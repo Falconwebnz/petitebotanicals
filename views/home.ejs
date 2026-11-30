@@ -38,11 +38,14 @@
   <div class="collection-wrap">
     <div class="drawers">
       <% cats.forEach(function (cat, i) { %>
-        <a class="drawer drawer-<%= i + 1 %><%= cat.video ? ' drawer-motion' : '' %>" href="/category/<%= cat.slug %>" target="_blank" rel="noopener">
+        <a class="drawer drawer-<%= (i % 4) + 1 %><%= (cat.video || cat.still) ? ' drawer-motion' : '' %>" href="/category/<%= cat.slug %>" target="_blank" rel="noopener">
           <% if (cat.video) { %>
             <video class="drawer-video" autoplay muted loop playsinline preload="metadata" aria-hidden="true" tabindex="-1">
               <source src="<%= cat.video %>" type="<%= cat.videoType %>">
             </video>
+            <span class="drawer-scrim" aria-hidden="true"></span>
+          <% } else if (cat.still) { %>
+            <img class="drawer-video" src="<%= cat.still %>" alt="" oncontextmenu="return false;">
             <span class="drawer-scrim" aria-hidden="true"></span>
           <% } %>
           <span class="drawer-copy">

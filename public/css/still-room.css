@@ -417,7 +417,7 @@ a:hover { color: var(--terracotta); }
 
 .mega-images {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
   gap: 0.7rem;
   align-items: start;
 }
@@ -2160,7 +2160,7 @@ textarea { min-height: 110px; }
   .header-tools { justify-self: end; flex: none; }
   .search-form { display: flex; }
   .menu-btn { display: none; }
-  .drawers { grid-template-columns: repeat(4, 1fr); }
+  .drawers { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
   .house-grid { grid-template-columns: 1fr 1fr; }
   .product-layout { grid-template-columns: 1.35fr 0.8fr; align-items: start; }
   .shop-grid { grid-template-columns: repeat(3, 1fr); }
