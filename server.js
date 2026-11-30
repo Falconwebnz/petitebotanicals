@@ -1462,12 +1462,12 @@ app.post('/checkout', async (req, res) => {
     return res.redirect('/cart');
   }
   const saved = persistFulfilment(req);
-  if (saved.method === 'pickup' && saved.note.replace(/\D/g, '').length < 8) {
+  if (saved.method === 'pickup' && saved.note.replace(/\D/g, '').length < 4) {
     return res.status(400).render('checkout', checkoutLocals(cart, {
       saved,
       stripeReady: stripeReady(),
       stripeError: null,
-      phoneError: 'Add the mobile number you want us to text. The padlock uses its last four digits.',
+      phoneError: 'Enter the last four digits of your mobile number.',
     }));
   }
   rememberOrderItems(req.session.draftOrderId, cart);
