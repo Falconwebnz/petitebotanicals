@@ -12,7 +12,7 @@
   <section class="section" style="padding-top:1.5rem;">
     <div class="still-wrap">
       <% if (!cart.items.length) { %>
-        <p style="margin-top:1rem;"><a class="btn-still" href="/shop" target="_blank" rel="noopener">All Products</a></p>
+        <p class="basket-actions"><a class="btn-still" href="/shop">Continue Shopping</a></p>
       <% } else { %>
         <table class="basket-table">
           <thead>
@@ -52,7 +52,10 @@
           <% if (stockProblems && stockProblems.length) { %>
             <div class="notice"><strong>Stock has changed.</strong> <%= stockProblems.join(' ') %> Update the basket before checkout.</div>
           <% } %>
-          <p style="margin-top:1rem;"><a class="btn-still" href="/checkout" target="_blank" rel="noopener">Checkout</a></p>
+          <div class="basket-actions">
+            <a class="btn-still" href="/checkout">Checkout</a>
+            <a class="btn-line" href="/shop">Continue Shopping</a>
+          </div>
           <%- include('partials/policy-links') %>
         </div>
       <% } %>

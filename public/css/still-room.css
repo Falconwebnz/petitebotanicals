@@ -1398,6 +1398,13 @@ code, kbd {
   background: var(--cream);
   padding: 1.2rem;
 }
+.basket-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 1rem;
+}
 .notice {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
