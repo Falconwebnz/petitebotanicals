@@ -1075,19 +1075,41 @@ code, kbd {
 .quiet-copy { position: relative; z-index: 2; }
 .quiet-coast .house-note h2,
 .quiet-coast .eyebrow { color: #f6f1e7; }
-.quiet-coast .house-note p { color: rgba(246, 241, 231, 0.92); }
-.house-note {
-  max-width: 40rem;
-  margin: 0 auto;
-  text-align: center;
+.quiet-coast .house-note p:not(.eyebrow) { color: rgba(246, 241, 231, 0.92); }
+.quiet-coast .house-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  width: min(100%, 36rem);
+  margin-inline: auto;
+  text-align: start;
 }
-.house-note h2 {
+.quiet-coast .house-note .eyebrow {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  letter-spacing: 0.12em;
+}
+.quiet-coast .house-note h2 {
+  margin: 0;
   font-size: clamp(2rem, 3.4vw, 2.8rem);
-  line-height: 1.05;
-  margin: 0 0 1rem;
+  line-height: 1.15;
+  text-wrap: balance;
 }
-.house-note p { margin: 0 auto 0.7rem; font-size: 1.0625rem; line-height: 1.6; }
-.house-note .text-tabs { justify-content: center; margin-top: 1.5rem; }
+.quiet-coast .house-note p:not(.eyebrow) {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+.quiet-coast .house-note .text-tabs {
+  justify-content: flex-start;
+  gap: 0.75rem;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+}
 .quiet-coast .text-tab,
 .quiet-coast .text-tab:nth-child(2),
 .quiet-coast .text-tab:nth-child(3) {
