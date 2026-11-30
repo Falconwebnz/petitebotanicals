@@ -148,6 +148,23 @@ function saveComingSoon(slug, on) {
   putSetting('coming_soon_' + slug, on ? '1' : '0');
 }
 
+function saveHidden(slug, on) {
+  putSetting('hidden_' + slug, on ? '1' : '0');
+}
+
+function categoryStaysHidden(body, existing) {
+  if (body.visibility === 'desk') return true;
+  if (body.visibility === 'shop') return false;
+  if (body.hidden) return true;
+  return existing ? isHidden(existing) : true;
+}
+
+function categorySavedFlash(name, hidden, comingSoon) {
+  if (hidden) return name + ' saved. It is off the website.';
+  if (comingSoon) return name + ' is on the website as Coming Soon.';
+  return name + ' is on the website.';
+}
+
 function settingsMap() {
   const rows = db.all('SELECT name, value FROM settings');
   const out = {};
@@ -819,9 +836,19 @@ function isComingSoon(cat, settings) {
   return String((settings || settingsMap())['coming_soon_' + cat.slug] || '') === '1';
 }
 
+function isHidden(cat, settings) {
+  if (!cat) return false;
+  return String((settings || settingsMap())['hidden_' + cat.slug] || '') === '1';
+}
+
+function publicCategories(settings) {
+  const s = settings || settingsMap();
+  return categories().filter((cat) => !isHidden(cat, s));
+}
+
 function hiddenCategoryIds(settings) {
   const s = settings || settingsMap();
-  return new Set(categories().filter((cat) => isComingSoon(cat, s)).map((cat) => Number(cat.id)));
+  return new Set(categories().filter((cat) => isHidden(cat, s) || isComingSoon(cat, s)).map((cat) => Number(cat.id)));
 }
 
 function shopName(name) {
@@ -924,10 +951,12 @@ app.use((req, res, next) => {
   const lines = cartLines(req.session.cart);
   res.locals.cartCount = lines.items.reduce((sum, item) => sum + item.qty, 0);
   res.locals.cartSubtotal = lines.subtotal;
-  res.locals.categories = categories();
   res.locals.settings = settingsMap();
+  res.locals.categories = publicCategories(res.locals.settings);
+  res.locals.allCategories = categories();
   res.locals.menuImageFor = menuImageFor;
   res.locals.liveImage = liveImage;
+  res.locals.isHidden = (cat) => isHidden(cat, res.locals.settings);
   res.locals.isComingSoon = (cat) => isComingSoon(cat, res.locals.settings);
   res.locals.nzd = nzd;
   res.locals.path = req.path;
@@ -995,7 +1024,7 @@ app.get('/', (req, res) => {
      FROM products p JOIN categories c ON c.id = p.category_id
      WHERE p.featured = 1 AND p.launched = 1 ORDER BY c.sort_order, p.id`
   ), settings);
-  const cats = categories().map((cat) => {
+  const cats = publicCategories(settings).map((cat) => {
     const count = db.get('SELECT COUNT(*) AS n FROM products WHERE category_id = ? AND launched = 1', [cat.id]);
     const video = COLLECTION_VIDEOS[cat.slug] || '';
     const comingSoon = isComingSoon(cat, settings);
@@ -1112,7 +1141,7 @@ app.get('/robots.txt', (req, res) => {
 app.get('/sitemap.xml', (req, res) => {
   const origin = req.protocol + '://' + req.get('host');
   const paths = ['/', '/shop', '/about', '/contact', '/standards', '/glossary', '/faq', '/pickup', '/returns', '/privacy', '/terms'];
-  categories().forEach((cat) => paths.push('/category/' + cat.slug));
+  publicCategories().forEach((cat) => paths.push('/category/' + cat.slug));
   onSale(db.all('SELECT slug, category_id FROM products WHERE launched = 1 ORDER BY id')).forEach((product) => paths.push('/product/' + product.slug));
   const xml = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const body = [
@@ -1124,7 +1153,7 @@ app.get('/sitemap.xml', (req, res) => {
 
 app.get('/category/:slug', (req, res) => {
   const category = db.get('SELECT * FROM categories WHERE slug = ?', [req.params.slug]);
-  if (!category) return res.status(404).render('missing', { title: 'Not found', status: 404 });
+  if (!category || isHidden(category)) return res.status(404).render('missing', { title: 'Not found', status: 404 });
   const products = db.all(
     `SELECT p.*, c.name AS category_name, c.slug AS category_slug
      FROM products p JOIN categories c ON c.id = p.category_id
@@ -1155,7 +1184,9 @@ app.get('/product/:slug', (req, res) => {
     [req.params.slug]
   );
   if (!product || !Number(product.launched)) return res.status(404).render('missing', { title: 'Not found', status: 404 });
-  if (hiddenCategoryIds().has(Number(product.category_id))) return res.redirect('/category/' + product.category_slug);
+  const productCategory = db.get('SELECT * FROM categories WHERE id = ?', [product.category_id]);
+  if (productCategory && isHidden(productCategory)) return res.status(404).render('missing', { title: 'Not found', status: 404 });
+  if (productCategory && isComingSoon(productCategory)) return res.redirect('/category/' + product.category_slug);
   const related = db.all(
     `SELECT p.*, c.name AS category_name, c.slug AS category_slug
      FROM products p JOIN categories c ON c.id = p.category_id
@@ -1630,7 +1661,7 @@ app.get('/admin', requireAdmin, (req, res) => {
 
 app.get('/admin/products', requireAdmin, (req, res) => {
   const products = db.all(
-    `SELECT p.*, c.name AS category_name FROM products p
+    `SELECT p.*, c.name AS category_name, c.slug AS category_slug FROM products p
      JOIN categories c ON c.id = p.category_id
      ORDER BY c.sort_order, p.name`
   );
@@ -1925,10 +1956,12 @@ app.post('/admin/categories', requireAdmin, (req, res) => {
       'INSERT INTO categories (slug, name, intro, hero_image, sort_order, about_title) VALUES (?, ?, ?, ?, ?, ?)',
       [slug, name, intro, hero, Number(max && max.m) + 1, about]
     );
+    const hidden = categoryStaysHidden(req.body);
+    saveHidden(slug, hidden);
     saveComingSoon(slug, req.body.coming_soon);
     saveHomeLine(slug, req.body.home_line);
     db.save();
-    req.session.flash = name + ' added.';
+    req.session.flash = categorySavedFlash(name, hidden, req.body.coming_soon);
     res.redirect('/admin/categories');
   });
 });
@@ -1947,7 +1980,7 @@ app.post('/admin/categories/:id/delete', requireAdmin, (req, res) => {
   }
   db.run('DELETE FROM faqs WHERE category_id = ?', [id]);
   db.run('DELETE FROM categories WHERE id = ?', [id]);
-  ['coming_soon_', 'menu_image_', 'home_line_'].forEach((prefix) => {
+  ['hidden_', 'coming_soon_', 'menu_image_', 'home_line_'].forEach((prefix) => {
     db.run('DELETE FROM settings WHERE name = ?', [prefix + existing.slug]);
   });
   db.save();
@@ -1977,10 +2010,12 @@ app.post('/admin/categories/:id', requireAdmin, (req, res) => {
       hero,
       id,
     ]);
+    const hidden = categoryStaysHidden(req.body, existing);
+    saveHidden(existing.slug, hidden);
     saveComingSoon(existing.slug, req.body.coming_soon);
     saveHomeLine(existing.slug, req.body.home_line);
     db.save();
-    req.session.flash = name + ' updated.';
+    req.session.flash = categorySavedFlash(name, hidden, req.body.coming_soon);
     res.redirect('/admin/categories');
   });
 });
@@ -2304,6 +2339,7 @@ app.use((err, req, res, next) => {
   console.error(err);
   if (res.headersSent) return next(err);
   res.locals.categories = res.locals.categories || [];
+  res.locals.allCategories = res.locals.allCategories || res.locals.categories;
   res.locals.cartCount = res.locals.cartCount || 0;
   res.locals.path = res.locals.path || req.path || '/';
   res.locals.year = res.locals.year || new Date().getFullYear();
@@ -2314,6 +2350,7 @@ app.use((err, req, res, next) => {
   res.locals.flash = res.locals.flash || null;
   res.locals.menuImageFor = res.locals.menuImageFor || function () { return '/images/brand/logo.png'; };
   res.locals.liveImage = res.locals.liveImage || liveImage;
+  res.locals.isHidden = res.locals.isHidden || function () { return false; };
   res.locals.isComingSoon = res.locals.isComingSoon || function () { return false; };
   res.locals.shopName = res.locals.shopName || shopName;
   res.locals.textBlocks = res.locals.textBlocks || aboutBlocks;

@@ -5,7 +5,7 @@
   <section class="section" style="padding-top:1.4rem;">
     <div class="still-wrap">
       <h1 class="serif" style="font-size:3rem;">Categories</h1>
-      <p class="muted">Add a category, or rewrite its name, about title and text, and change the hero image. The about text sits below the products. Start a line with <code># </code> to make it a subheading, and leave a blank line between paragraphs. FAQs are edited under <a href="/admin/faqs">FAQs</a>.</p>
+      <p class="muted">Save category stores it on the desk. Shoppers cannot see it until you choose Show on the website. Coming Soon, the about text, and the homepage line stay saved either way. Start a line with <code># </code> to make it a subheading, and leave a blank line between paragraphs. FAQs are edited under <a href="/admin/faqs">FAQs</a>.</p>
       <article class="form-card" id="new-category">
         <h2 class="serif" style="margin-top:0;">New category</h2>
         <form method="post" action="/admin/categories" enctype="multipart/form-data">
@@ -15,7 +15,7 @@
             <input id="new-soon" name="coming_soon" type="checkbox" value="1">
             Show as Coming Soon on the shop
           </label>
-          <p class="muted">While this is ticked, the shop hides this category’s products, about text and FAQs. Everything stays saved here, so untick it to bring them back.</p>
+          <p class="muted">While this is ticked, a category on the website hides its products, about text and FAQs and shows a Coming Soon note. The note stays saved when the category is off the website.</p>
           <label for="new-about-title">About title</label>
           <input id="new-about-title" name="about_title" type="text" placeholder="About our …">
           <label for="new-intro">About</label>
@@ -25,13 +25,17 @@
           <p class="muted">A short line under the name on the homepage. Coming Soon replaces it while that box is ticked.</p>
           <label for="new-hero">Hero image</label>
           <input id="new-hero" name="hero_image" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
-          <p style="margin-top:1rem;"><button class="btn-still" type="submit">Add category</button></p>
+          <p class="muted" style="margin-top:1rem;">Save category keeps this on the desk. Shoppers cannot see it. Show on the website puts it on the shop.</p>
+          <p style="margin-top:0.8rem; display:flex; flex-wrap:wrap; gap:0.6rem;">
+            <button class="btn-still" type="submit" name="visibility" value="desk">Save category</button>
+            <button class="btn-line" type="submit" name="visibility" value="shop">Show on the website</button>
+          </p>
         </form>
       </article>
       <% cats.forEach(function (cat) { %>
         <article class="form-card" id="cat-<%= cat.id %>">
           <h2 class="serif" style="margin-top:0;"><%= cat.name %></h2>
-          <p class="muted">Shop address: /category/<%= cat.slug %></p>
+          <p class="muted">Shop address: /category/<%= cat.slug %> · <%= isHidden(cat) ? 'Off the website' : 'On the website' %></p>
           <form method="post" action="/admin/categories/<%= cat.id %>" enctype="multipart/form-data">
             <label for="name-<%= cat.id %>">Name</label>
             <input id="name-<%= cat.id %>" name="name" type="text" required maxlength="80" value="<%= cat.name %>">
@@ -39,7 +43,7 @@
               <input id="soon-<%= cat.id %>" name="coming_soon" type="checkbox" value="1" <%= isComingSoon(cat) ? 'checked' : '' %>>
               Show as Coming Soon on the shop
             </label>
-            <p class="muted">While this is ticked, the shop hides this category’s products, about text and FAQs. Everything stays saved here, so untick it to bring them back.</p>
+            <p class="muted">While this is ticked, a category on the website hides its products, about text and FAQs and shows a Coming Soon note. The note stays saved when the category is off the website.</p>
             <label for="about-title-<%= cat.id %>">About title</label>
             <input id="about-title-<%= cat.id %>" name="about_title" type="text" value="<%= cat.about_title || '' %>">
             <label for="intro-<%= cat.id %>">About</label>
@@ -54,7 +58,19 @@
             <label for="hero-<%= cat.id %>">Hero image</label>
             <% if (cat.hero_image && !liveImage(cat.hero_image)) { %><p class="starter-note">The saved hero image is missing from the server. Upload it again.</p><% } else if (cat.hero_image) { %><p class="muted">Current: <%= cat.hero_image %></p><% } %>
             <input id="hero-<%= cat.id %>" name="hero_image" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
-            <p style="margin-top:1rem;"><button class="btn-still" type="submit">Save <%= cat.name %></button></p>
+            <% if (isHidden(cat)) { %>
+              <p class="muted" style="margin-top:1rem;">Save category keeps it off the website. Show on the website puts it on the shop.</p>
+              <p style="margin-top:0.8rem; display:flex; flex-wrap:wrap; gap:0.6rem;">
+                <button class="btn-still" type="submit" name="visibility" value="desk">Save category</button>
+                <button class="btn-line" type="submit" name="visibility" value="shop">Show on the website</button>
+              </p>
+            <% } else { %>
+              <p class="muted" style="margin-top:1rem;">Save category keeps it on the website. Take off the website hides it from shoppers and keeps the notes here.</p>
+              <p style="margin-top:0.8rem; display:flex; flex-wrap:wrap; gap:0.6rem;">
+                <button class="btn-still" type="submit" name="visibility" value="shop">Save category</button>
+                <button class="btn-line" type="submit" name="visibility" value="desk">Take off the website</button>
+              </p>
+            <% } %>
           </form>
           <p class="muted" style="margin-top:1rem;"><a href="/admin/faqs#cat-<%= cat.id %>">Edit <%= cat.faqs.length %> <%= cat.faqs.length === 1 ? 'question' : 'questions' %></a></p>
           <% if (cat.productCount) { %>

@@ -10,8 +10,8 @@
         <input id="name" name="name" type="text" required value="<%= product.name %>">
         <label for="category_id">Category</label>
         <select id="category_id" name="category_id">
-          <% categories.forEach(function (cat) { %>
-            <option value="<%= cat.id %>" <%= Number(product.category_id) === Number(cat.id) ? 'selected' : '' %>><%= cat.name %></option>
+          <% allCategories.forEach(function (cat) { %>
+            <option value="<%= cat.id %>" <%= Number(product.category_id) === Number(cat.id) ? 'selected' : '' %>><%= cat.name %><%= isHidden(cat) ? ' (off the website)' : '' %></option>
           <% }) %>
         </select>
         <label for="price">Price (NZD)</label>
