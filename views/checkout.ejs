@@ -20,8 +20,8 @@
         <p class="buy-price"><%= nzd(cart.subtotal) %></p>
         <% if (!stripeReady) { %>
           <div class="notice">
-            <strong>Stripe test keys are required before payment can start.</strong>
-            <p>The basket is saved. Add <code>STRIPE_SECRET_KEY</code> and <code>STRIPE_PUBLISHABLE_KEY</code> to a <code>.env</code> file (see <code>.env.example</code>). Use test keys only — they begin with <code>sk_test_</code> and <code>pk_test_</code>. No card is needed to keep browsing, and this page will not charge anything until those keys are present.</p>
+            <strong>The Stripe secret key is not available to this server.</strong>
+            <p>The basket is saved. On Render, set <code>STRIPE_SECRET_KEY</code> to the secret key. It starts with <code>sk_test_</code> or <code>sk_live_</code>. Save it, then redeploy. The publishable key is not used for this checkout.</p>
           </div>
         <% } %>
         <% if (stripeError) { %>

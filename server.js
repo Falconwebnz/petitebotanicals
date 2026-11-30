@@ -22,13 +22,13 @@ app.set('views', path.join(__dirname, 'views'));
 
 // Registered before the form parser so the raw body is still available for the signature.
 app.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }), (req, res) => {
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET || '';
+  const webhookSecret = stripeValue('STRIPE_WEBHOOK_SECRET');
   if (!webhookSecret || !stripeReady()) {
     return res.status(503).type('text').send('Stripe webhook is not configured.');
   }
   let event;
   try {
-    const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+    const stripe = require('stripe')(stripeSecret());
     event = stripe.webhooks.constructEvent(req.body, req.headers['stripe-signature'], webhookSecret);
   } catch (err) {
     return res.status(400).type('text').send('Webhook signature was not valid.');
@@ -299,13 +299,25 @@ function takeStockForPaidOrder(orderId) {
   db.save();
 }
 
+function stripeValue(name) {
+  let key = String(process.env[name] || '').trim();
+  if ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'"))) {
+    key = key.slice(1, -1).trim();
+  }
+  return key;
+}
+
+function stripeSecret() {
+  return stripeValue('STRIPE_SECRET_KEY');
+}
+
 function stripeReady() {
-  const key = process.env.STRIPE_SECRET_KEY || '';
+  const key = stripeSecret();
   return key.startsWith('sk_test_') || key.startsWith('sk_live_');
 }
 
 function stripeLive() {
-  return (process.env.STRIPE_SECRET_KEY || '').startsWith('sk_live_');
+  return stripeSecret().startsWith('sk_live_');
 }
 
 const LOCAL_COLLECTION_ONLY = true;
@@ -1441,7 +1453,7 @@ app.post('/checkout', async (req, res) => {
     }));
   }
   try {
-    const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+    const stripe = require('stripe')(stripeSecret());
     const origin = publicUrl || req.protocol + '://' + req.get('host');
     const sessionParams = {
       mode: 'payment',
@@ -1493,7 +1505,7 @@ app.get('/checkout/success', async (req, res) => {
   let paid = false;
   if (req.query.session_id && stripeReady()) {
     try {
-      const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+      const stripe = require('stripe')(stripeSecret());
       const session = await stripe.checkout.sessions.retrieve(String(req.query.session_id));
       paid = applyPaidCheckoutSession(session);
       if (paid) {
