@@ -5,17 +5,22 @@
   <section class="section" style="padding-top:1.4rem;">
     <div class="still-wrap">
       <h1 class="serif" style="font-size:3rem;">Categories</h1>
-      <p class="muted">Add a category, or rewrite its name, about title and text, and change the hero image. The about text sits below the products. Start a line with <code># </code> to make it a subheading, and leave a blank line between paragraphs. FAQs are edited under <a href="/admin/faqs">FAQs</a>.</p>
+      <p class="muted">Add a category and prepare it here. Keep off the website stays ticked until you want shoppers to see it. Coming Soon, the about text, and the homepage line stay saved either way. Start a line with <code># </code> to make it a subheading, and leave a blank line between paragraphs. FAQs are edited under <a href="/admin/faqs">FAQs</a>.</p>
       <article class="form-card" id="new-category">
         <h2 class="serif" style="margin-top:0;">New category</h2>
         <form method="post" action="/admin/categories" enctype="multipart/form-data">
           <label for="new-name">Name</label>
           <input id="new-name" name="name" type="text" required maxlength="80" autocomplete="off">
+          <label class="check" for="new-hidden">
+            <input id="new-hidden" name="hidden" type="checkbox" value="1" checked>
+            Keep off the website
+          </label>
+          <p class="muted">While this is ticked, shoppers cannot see this category, its products, or its page. It stays on the desk so you can prepare products, the about text, FAQs, and Coming Soon. Untick it when you want it on the website.</p>
           <label class="check" for="new-soon">
             <input id="new-soon" name="coming_soon" type="checkbox" value="1">
             Show as Coming Soon on the shop
           </label>
-          <p class="muted">While this is ticked, the shop hides this category’s products, about text and FAQs. Everything stays saved here, so untick it to bring them back.</p>
+          <p class="muted">While this is ticked, and the category is on the website, the shop hides its products, about text and FAQs and shows a Coming Soon note. The note stays saved if you keep the category off the website.</p>
           <label for="new-about-title">About title</label>
           <input id="new-about-title" name="about_title" type="text" placeholder="About our …">
           <label for="new-intro">About</label>
@@ -31,15 +36,20 @@
       <% cats.forEach(function (cat) { %>
         <article class="form-card" id="cat-<%= cat.id %>">
           <h2 class="serif" style="margin-top:0;"><%= cat.name %></h2>
-          <p class="muted">Shop address: /category/<%= cat.slug %></p>
+          <p class="muted">Shop address: /category/<%= cat.slug %><% if (isHidden(cat)) { %> · Off the website<% } %></p>
           <form method="post" action="/admin/categories/<%= cat.id %>" enctype="multipart/form-data">
             <label for="name-<%= cat.id %>">Name</label>
             <input id="name-<%= cat.id %>" name="name" type="text" required maxlength="80" value="<%= cat.name %>">
+            <label class="check" for="hidden-<%= cat.id %>">
+              <input id="hidden-<%= cat.id %>" name="hidden" type="checkbox" value="1" <%= isHidden(cat) ? 'checked' : '' %>>
+              Keep off the website
+            </label>
+            <p class="muted">While this is ticked, shoppers cannot see this category, its products, or its page. It stays on the desk so you can prepare products, the about text, FAQs, and Coming Soon. Untick it when you want it on the website.</p>
             <label class="check" for="soon-<%= cat.id %>">
               <input id="soon-<%= cat.id %>" name="coming_soon" type="checkbox" value="1" <%= isComingSoon(cat) ? 'checked' : '' %>>
               Show as Coming Soon on the shop
             </label>
-            <p class="muted">While this is ticked, the shop hides this category’s products, about text and FAQs. Everything stays saved here, so untick it to bring them back.</p>
+            <p class="muted">While this is ticked, and the category is on the website, the shop hides its products, about text and FAQs and shows a Coming Soon note. The note stays saved if you keep the category off the website.</p>
             <label for="about-title-<%= cat.id %>">About title</label>
             <input id="about-title-<%= cat.id %>" name="about_title" type="text" value="<%= cat.about_title || '' %>">
             <label for="intro-<%= cat.id %>">About</label>

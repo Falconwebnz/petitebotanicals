@@ -18,7 +18,7 @@
               <tr>
                 <td><% if (product.image && !liveImage(product.image)) { %><span class="stock-flag out">Image missing</span><% } else if (product.image) { %><img class="thumb" src="<%= product.image %>" alt=""><% } %></td>
                 <td><a href="/product/<%= product.slug %>" target="_blank" rel="noopener"><%= product.name %></a><div class="muted"><%= product.size %></div></td>
-                <td><%= product.category_name %></td>
+                <td><%= product.category_name %><% if (isHidden({ slug: product.category_slug })) { %><div class="muted">Off the website</div><% } %></td>
                 <td><%= nzd(product.price_cents) %></td>
                 <td>
                   <%= Number(product.stock) || 0 %> on hand
