@@ -4,7 +4,7 @@
   <section class="page-hero plain">
     <div class="still-wrap">
       <p class="eyebrow">Checkout</p>
-      <h1>Stripe test checkout</h1>
+      <h1><%= stripeLive ? 'Checkout' : 'Stripe test checkout' %></h1>
     </div>
   </section>
   <section class="section" style="padding-top:1.4rem;">
@@ -59,7 +59,11 @@
           </div>
           <button class="btn-still" type="submit" <%= stripeReady ? '' : 'disabled' %>>Continue to Stripe</button>
         </form>
-        <p class="fine">Currency is NZD. Stripe is used in test mode. Do not enter a real card.</p>
+        <% if (stripeLive) { %>
+          <p class="fine">Currency is NZD. Payment is taken by Stripe. We do not store your card number.</p>
+        <% } else { %>
+          <p class="fine">Currency is NZD. Stripe is used in test mode. Do not enter a real card.</p>
+        <% } %>
         <%- include('partials/policy-links') %>
         <script>
           (function () {
