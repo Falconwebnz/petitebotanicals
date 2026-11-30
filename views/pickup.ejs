@@ -11,8 +11,8 @@
     <div class="still-wrap about-layout">
       <div class="story-mark collect-mark">
         <img class="collect-box" src="/images/brand/collect-box-lid.jpg" alt="A large green metal box with a lift-down lid, a black knob, the Petite Botanicals logo facing the knob, and Click and Collect on the sign below">
-        <p>Canterbury, New Zealand</p>
-        <p class="muted"><%= settings.pickup_aside || '' %></p>
+        <p>Collection in Rangiora, North Canterbury, NZ.</p>
+        <% if (settings.pickup_aside) { %><p class="muted"><%= settings.pickup_aside %></p><% } %>
       </div>
       <article>
         <% if (settings.pickup_lead) { %><p><%= settings.pickup_lead %></p><% } %>

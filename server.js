@@ -329,15 +329,40 @@ function cleanNote(value) {
 function patchSetting(name, pairs) {
   const row = db.get('SELECT value FROM settings WHERE name = ?', [name]);
   if (!row) return false;
-  let next = String(row.value);
+  let next = String(row.value).replace(/\r\n/g, '\n');
   let changed = false;
   pairs.forEach((pair) => {
-    if (!pair[0] || !next.includes(pair[0])) return;
-    next = next.split(pair[0]).join(pair[1]);
+    const from = String(pair[0] || '').replace(/\r\n/g, '\n');
+    if (!from || !next.includes(from)) return;
+    next = next.split(from).join(pair[1]);
     changed = true;
   });
   if (!changed) return false;
   next = next.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (next === String(row.value)) return false;
+  db.run('UPDATE settings SET value = ? WHERE name = ?', [next, name]);
+  return true;
+}
+
+function canonicalCopy(value) {
+  return String(value == null ? '' : value)
+    .replace(/\u0000/g, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\u00a0/g, ' ')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function replaceSettingIfKnown(name, previousValues, nextValue) {
+  const row = db.get('SELECT value FROM settings WHERE name = ?', [name]);
+  if (!row) return false;
+  const current = canonicalCopy(row.value);
+  const next = canonicalCopy(nextValue);
+  if (current === next) return false;
+  if (!previousValues.some((value) => canonicalCopy(value) === current)) return false;
   db.run('UPDATE settings SET value = ? WHERE name = ?', [next, name]);
   return true;
 }
@@ -376,7 +401,25 @@ function ensureLocalCollection() {
       'There is no national delivery just yet, so collecting your order saves the shipping charge.\n\nAt checkout, give us the mobile number you want us to text. The padlock code is the last four digits of that number.\n\nWhen your order is in the lockbox, we text you to say it is ready, and where to collect it.',
       'Collect your order in Rangiora. Your order will be placed in a secure lockbox on the property, secured with a padlock.\n\nAt checkout, enter the mobile number you would like us to text. Your padlock code will be the last four digits of that number.\n\nOnce your order is ready, we’ll text you with the collection address and instructions.\n\nNational delivery is not available yet, so Click & Collect saves the shipping charge.',
     ],
+
+    [
+      "There is no national delivery just yet, so collecting your order saves the shipping charge.\n\nAt checkout, give us the mobile number you want us to text. The padlock code is the last four digits of that number.\n\nWhen your order is in the lockbox, we text you to say it is ready, and where to collect it.",
+      PAGE_COPY.pickup_body,
+    ],
+    [
+      "Collect your order in Rangiora. Your order will be placed in a secure lockbox on the property, secured with a padlock.\n\nAt checkout, enter the mobile number you would like us to text. Your padlock code will be the last four digits of that number.\n\nOnce your order is ready, we’ll text you with the collection address and instructions.\n\nNational delivery is not available yet, so Click & Collect saves the shipping charge.",
+      PAGE_COPY.pickup_body,
+    ],
+    [
+      "Collect your order in Rangiora. Your order will be placed in a secure lockbox on the property, secured with a padlock.\n\nAt checkout, enter the mobile number you would like us to text. Your padlock code will be the last four digits of that number.\n\nOnce your order is ready, we'll text you with the collection address and instructions.\n\nNational delivery is not available yet, so Click & Collect saves the shipping charge.",
+      PAGE_COPY.pickup_body,
+    ],
   ]) || changed;
+  changed = replaceSettingIfKnown('pickup_body', [
+    "There is no national delivery just yet, so collecting your order saves the shipping charge.\n\nAt checkout, give us the mobile number you want us to text. The padlock code is the last four digits of that number.\n\nWhen your order is in the lockbox, we text you to say it is ready, and where to collect it.",
+    "Collect your order in Rangiora. Your order will be placed in a secure lockbox on the property, secured with a padlock.\n\nAt checkout, enter the mobile number you would like us to text. Your padlock code will be the last four digits of that number.\n\nOnce your order is ready, we’ll text you with the collection address and instructions.\n\nNational delivery is not available yet, so Click & Collect saves the shipping charge.",
+    "Collect your order in Rangiora. Your order will be placed in a secure lockbox on the property, secured with a padlock.\n\nAt checkout, enter the mobile number you would like us to text. Your padlock code will be the last four digits of that number.\n\nOnce your order is ready, we'll text you with the collection address and instructions.\n\nNational delivery is not available yet, so Click & Collect saves the shipping charge."
+  ], PAGE_COPY.pickup_body) || changed;
   changed = patchSetting('pickup_lead', [
     ['A lock box is available for local pickups.', 'A lockbox on the property, with a padlock.'],
     ['A lockbox on the property, with a padlock.', ''],
@@ -385,7 +428,14 @@ function ensureLocalCollection() {
     ['Local collection, or delivery nationwide.', 'Studio collection in Rangiora.'],
     ['Studio collection in Rangiora.', 'Collection in Rangiora.'],
     ['Local collection option.', 'Collection in Rangiora.'],
+    ['Collection in Rangiora.', ''],
   ]) || changed;
+  changed = replaceSettingIfKnown('pickup_aside', [
+    'Local collection, or delivery nationwide.',
+    'Studio collection in Rangiora.',
+    'Local collection option.',
+    'Collection in Rangiora.',
+  ], PAGE_COPY.pickup_aside) || changed;
   changed = patchSetting('lockbox_note', [
     ['A lock box is available for local pickups.', 'The padlock code is the last four digits of your mobile number. We text you when the order is in the lockbox.'],
   ]) || changed;
