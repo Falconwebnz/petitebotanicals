@@ -308,7 +308,12 @@ function stripeValue(name) {
 }
 
 function stripeSecret() {
-  return stripeValue('STRIPE_SECRET_KEY');
+  const names = ['STRIPE_SECRET_KEY', 'PETITEBOTANICALS_KEY'];
+  for (const name of names) {
+    const key = stripeValue(name);
+    if (key.startsWith('sk_test_') || key.startsWith('sk_live_')) return key;
+  }
+  return '';
 }
 
 function stripeReady() {
@@ -1495,7 +1500,7 @@ app.post('/checkout', async (req, res) => {
       saved,
       stripeReady: true,
       stripeError: rejected
-        ? 'Stripe rejected the secret key. Use a test key (it starts with sk_test_) in STRIPE_SECRET_KEY.'
+        ? 'Stripe rejected the secret key. Use the secret key (it starts with sk_test_ or sk_live_) in PETITEBOTANICALS_KEY or STRIPE_SECRET_KEY.'
         : 'Stripe could not open a test checkout. The basket is still here.',
     }));
   }

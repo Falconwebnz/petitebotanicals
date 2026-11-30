@@ -38,10 +38,10 @@ From the desk you can:
 
 ## Stripe
 
-Checkout already sends the basket to a Stripe Checkout page in NZD. The secret key is the only key the shop reads. `STRIPE_PUBLISHABLE_KEY` is unused. Do not commit a key, and do not paste one into chat.
+Checkout already sends the basket to a Stripe Checkout page in NZD. The shop reads the secret key from `STRIPE_SECRET_KEY` or `PETITEBOTANICALS_KEY`. `STRIPE_PUBLISHABLE_KEY` is unused. Do not commit a key, and do not paste one into chat.
 
 1. In the Stripe dashboard, stay in Test mode. Open Developers, then API keys, and copy the secret key. It starts with `sk_test_`.
-2. On the Render service for this site, add `STRIPE_SECRET_KEY` with that value, then redeploy. Render sets `RENDER_EXTERNAL_URL`, which the shop uses for the return pages. For a local run, put the same name in `.env`.
+2. On the Render service for this site, add `PETITEBOTANICALS_KEY` or `STRIPE_SECRET_KEY` with that value, then redeploy. Render sets `RENDER_EXTERNAL_URL`, which the shop uses for the return pages. For a local run, put the same name in `.env`.
 3. On the live site, add an in-stock product to the basket, enter a mobile number, and continue to Stripe. Pay with the test card `4242 4242 4242 4242`, any future expiry, and any CVC. Do not use a real card while the key starts with `sk_test_`.
 4. A finished payment returns to `/checkout/success`. Cancelling returns to `/checkout/cancel` and keeps the basket.
 

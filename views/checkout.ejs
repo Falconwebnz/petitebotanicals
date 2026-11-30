@@ -21,7 +21,7 @@
         <% if (!stripeReady) { %>
           <div class="notice">
             <strong>The Stripe secret key is not available to this server.</strong>
-            <p>The basket is saved. On Render, set <code>STRIPE_SECRET_KEY</code> to the secret key. It starts with <code>sk_test_</code> or <code>sk_live_</code>. Save it, then redeploy. The publishable key is not used for this checkout.</p>
+            <p>The basket is saved. On Render, set <code>PETITEBOTANICALS_KEY</code> or <code>STRIPE_SECRET_KEY</code> to the secret key. It starts with <code>sk_test_</code> or <code>sk_live_</code>. Save it, then redeploy. A publishable key, starting with <code>pk_</code>, does not turn checkout on.</p>
           </div>
         <% } %>
         <% if (stripeError) { %>
