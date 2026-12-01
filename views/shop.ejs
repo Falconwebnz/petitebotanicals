@@ -11,10 +11,16 @@
     </div>
   </section>
   <section class="section">
-    <div class="still-wrap shop-grid">
-      <% products.forEach(function (product) { %>
-        <%- include('partials/product-card', { product: product }) %>
-      <% }) %>
+    <div class="still-wrap">
+      <% if (!products.length) { %>
+        <div class="empty">Nothing is ready to buy just now. A collection still being finished is marked Coming Soon.</div>
+      <% } else { %>
+        <div class="shop-grid">
+          <% products.forEach(function (product) { %>
+            <%- include('partials/product-card', { product: product }) %>
+          <% }) %>
+        </div>
+      <% } %>
     </div>
   </section>
 </main>

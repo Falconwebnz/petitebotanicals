@@ -2059,7 +2059,9 @@ app.post('/admin/orders/:id/message', requireAdmin, async (req, res) => {
   });
   req.session.flash = result.status === 'sent'
     ? 'Sent to ' + order.customer_email + '.'
-    : 'Saved on the order. Open it in your email to send it.';
+    : orders.validEmail(order.customer_email)
+      ? 'Saved on the order. Open it in your email to send it.'
+      : 'Saved on the order. Add an email before it can be sent.';
   res.redirect('/admin/orders/' + order.id);
 });
 
@@ -2082,7 +2084,9 @@ app.post('/admin/orders/:id/confirm', requireAdmin, async (req, res) => {
   }
   req.session.flash = result.status === 'sent'
     ? 'Confirmation sent to ' + order.customer_email + '.'
-    : 'Confirmation saved. Open it in your email to send it.';
+    : orders.validEmail(order.customer_email)
+      ? 'Confirmation saved. Open it in your email to send it.'
+      : 'Confirmation saved. Add an email before it can be sent.';
   res.redirect('/admin/orders/' + order.id);
 });
 

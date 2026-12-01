@@ -26,14 +26,14 @@
     <div class="still-wrap coming-soon-card">
       <h2 id="coming-soon-heading">Coming Soon</h2>
       <p>This collection is still in development. We’re finalising the recipes before small-batch production begins. In the meantime, explore what’s ready to shop now.</p>
-      <div class="text-tabs"><a class="text-tab" href="/shop" target="_blank" rel="noopener">Shop the collection</a></div>
+      <div class="text-tabs"><a class="text-tab" href="/shop">Shop the collection</a></div>
     </div>
   </section>
   <% } else { %>
   <section class="section category-products">
     <div class="still-wrap">
       <% if (!products.length) { %>
-        <div class="empty">This category is empty.</div>
+        <div class="empty">Nothing from this collection is on the shop yet.</div>
       <% } else { %>
         <div class="product-grid">
           <% products.forEach(function (product) { %>

@@ -10,7 +10,7 @@
   <section class="section" style="padding-top:1.4rem;">
     <div class="still-wrap" style="max-width:720px;">
       <% if (!cart.items.length) { %>
-        <div class="empty">Nothing to pay for yet. <a href="/shop" target="_blank" rel="noopener">Return to the shop</a>.</div>
+        <div class="empty">Nothing to pay for yet. <a href="/shop">Return to the shop</a>.</div>
       <% } else { %>
         <ul style="padding-left:1.1rem;">
           <% cart.items.forEach(function (item) { %>
@@ -68,7 +68,7 @@
           </div>
           <button class="btn-still" type="submit" <%= stripeReady ? '' : 'disabled' %>>Pay now</button>
         </form>
-        <p class="fine">Prices are in New Zealand dollars. We do not store your card number. Stripe emails a payment receipt, and we keep the order so we can write to you about collection.</p>
+        <p class="fine">Prices are in New Zealand dollars. We do not store your card number.<% if (stripeReady) { %> Stripe emails a payment receipt, and we keep the order so we can write to you about collection.<% } %></p>
         <%- include('partials/policy-links') %>
         <script>
           (function () {
