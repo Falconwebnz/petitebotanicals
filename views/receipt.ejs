@@ -1,0 +1,29 @@
+<%- include('partials/head') %>
+<%- include('partials/header') %>
+<main>
+  <section class="section">
+    <div class="still-wrap" style="max-width:680px;">
+      <p class="eyebrow"><%= statusLabel %></p>
+      <h1 class="serif" style="font-size:clamp(2.8rem,6vw,4.4rem);line-height:.95;">Order <%= number %></h1>
+      <p><%= when %><% if (order.customer_name) { %> · <%= order.customer_name %><% } %></p>
+      <% if (items.length) { %>
+        <ul class="order-lines">
+          <% items.forEach(function (item) { %>
+            <li><%= item.name %><% if (item.size) { %> · <%= item.size %><% } %> × <%= item.qty %> — <%= nzd(item.line_cents) %></li>
+          <% }) %>
+        </ul>
+        <p class="buy-price"><%= nzd(order.amount_cents) %></p>
+      <% } %>
+      <% if (open) { %>
+        <p>Payment is not finished, and nothing has been charged.</p>
+        <p><a class="btn-still" href="/checkout/recover/<%= order.receipt_token %>">Return to checkout</a></p>
+      <% } else if (order.fulfilment !== 'delivery') { %>
+        <p>Click and collect from the lockbox in Rangiora. The padlock code is the last four digits of your mobile<% if (padlock) { %> (<%= padlock %>)<% } %>. We’ll text you when the order is ready, and where to collect it.</p>
+      <% } else if (order.note) { %>
+        <p>Delivery note: <%= order.note %></p>
+      <% } %>
+      <% if (order.customer_email) { %><p class="fine">Written to <%= order.customer_email %>.</p><% } %>
+    </div>
+  </section>
+</main>
+<%- include('partials/footer') %>

@@ -1,0 +1,64 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<main>
+  <%- include('../partials/desk-bar') %>
+  <section class="section" style="padding-top:1.4rem;">
+    <div class="still-wrap">
+      <h1 class="serif" style="font-size:3rem;margin:0;">Orders</h1>
+      <p class="fine">Each paid order keeps who bought it and what they bought. Reply from the studio inbox, or open a letter in your own email.</p>
+      <% if (!mailReady) { %>
+        <div class="notice">
+          <strong>Outgoing mail is not configured yet.</strong>
+          <p>Stripe still emails the customer a payment receipt. The studio inbox receives the order, with reply set to the customer. Letters saved here can be opened in your email until SMTP or Resend is added.</p>
+        </div>
+      <% } %>
+      <div class="order-views">
+        <a href="/admin/orders?view=open"<% if (view === 'open') { %> aria-current="page"<% } %>>Open</a>
+        <a href="/admin/orders?view=ready"<% if (view === 'ready') { %> aria-current="page"<% } %>>Ready</a>
+        <a href="/admin/orders?view=unfinished"<% if (view === 'unfinished') { %> aria-current="page"<% } %>>Unfinished</a>
+        <a href="/admin/orders?view=collected"<% if (view === 'collected') { %> aria-current="page"<% } %>>Collected</a>
+        <a href="/admin/orders?view=all"<% if (view === 'all') { %> aria-current="page"<% } %>>All</a>
+      </div>
+      <form class="order-search" method="get" action="/admin/orders">
+        <input type="hidden" name="view" value="<%= view %>">
+        <label for="order-q">Search</label>
+        <input id="order-q" name="q" type="search" value="<%= query %>" placeholder="Name, email, mobile, or product">
+        <button class="btn-line" type="submit">Search</button>
+      </form>
+      <% if (stripeReady) { %>
+        <form method="post" action="/admin/orders/recover-stripe">
+          <button class="btn-line" type="submit">Recover customers from Stripe</button>
+        </form>
+        <p class="fine">Reads paid checkouts already stored here and fills in any missing name, email, or mobile from Stripe.</p>
+      <% } %>
+      <% if (!rows.length) { %>
+        <div class="empty">No orders in this list yet.</div>
+      <% } else { %>
+        <div class="desk-table-wrap" style="overflow-x:auto;">
+          <table class="desk-table">
+            <thead>
+              <tr><th>Order</th><th>When</th><th>Customer</th><th>Bought</th><th>Total</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              <% rows.forEach(function (row) { %>
+                <tr>
+                  <td><a href="/admin/orders/<%= row.order.id %>"><%= row.number %></a></td>
+                  <td><%= row.when %></td>
+                  <td>
+                    <%= row.order.customer_name || 'No name yet' %>
+                    <% if (row.order.customer_email) { %><div class="muted"><a href="mailto:<%= row.order.customer_email %>"><%= row.order.customer_email %></a></div><% } %>
+                    <% if (row.order.customer_phone) { %><div class="muted"><a href="tel:<%= row.order.customer_phone %>"><%= row.order.customer_phone %></a></div><% } %>
+                  </td>
+                  <td><%= row.summary || 'No items recorded' %></td>
+                  <td><%= nzd(row.amount) %></td>
+                  <td><%= row.statusLabel %></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } %>
+    </div>
+  </section>
+</main>
+<%- include('../partials/footer') %>

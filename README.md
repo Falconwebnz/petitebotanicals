@@ -42,12 +42,28 @@ Checkout already sends the basket to a Stripe Checkout page in NZD. The shop rea
 
 1. In the Stripe dashboard, stay in Test mode. Open Developers, then API keys, and copy the secret key. It starts with `sk_test_`.
 2. On the Render service for this site, add `PETITEBOTANICALS_KEY` or `STRIPE_SECRET_KEY` with that value, then redeploy. Render sets `RENDER_EXTERNAL_URL`, which the shop uses for the return pages. For a local run, put the same name in `.env`.
-3. On the live site, add an in-stock product to the basket, enter a mobile number, and continue to Stripe. Pay with the test card `4242 4242 4242 4242`, any future expiry, and any CVC. Do not use a real card while the key starts with `sk_test_`.
+3. On the live site, add an in-stock product to the basket, enter a name, an email, and a mobile number, and continue to Stripe. Pay with the test card `4242 4242 4242 4242`, any future expiry, and any CVC. Do not use a real card while the key starts with `sk_test_`.
 4. A finished payment returns to `/checkout/success`. Cancelling returns to `/checkout/cancel` and keeps the basket.
 
 The success page marks the order paid. Stripe can also call `POST /stripe/webhook` for `checkout.session.completed`, so the order is still marked paid if the customer closes the tab. In Stripe, add that endpoint for `https://petitebotanicals.onrender.com/stripe/webhook`, then set `STRIPE_WEBHOOK_SECRET` to the signing secret (`whsec_...`) and redeploy. Test mode and live mode each have their own signing secret.
 
 After a test payment and the webhook both succeed, replace `STRIPE_SECRET_KEY` with the live secret (`sk_live_`) and replace `STRIPE_WEBHOOK_SECRET` with the live endpoint’s signing secret. The checkout page then stops describing the payment as a test. A refund in the Stripe dashboard does not put stock back; adjust that product in the desk.
+
+Checkout asks for a name, an email, and a mobile number before payment. The padlock code is the last four digits of that mobile. The basket, the price, and those details are saved on the order, including when someone leaves payment unfinished.
+
+## Orders and correspondence
+
+https://petitebotanicals.onrender.com/admin/orders
+
+The desk keeps every order: who bought it, how to reach them, and the items and prices at the time they paid. Customers are grouped at `/admin/customers`. An unfinished checkout can be opened again from a basket reminder.
+
+When a payment completes:
+
+- Stripe emails the customer its payment receipt. Checkout sends `receipt_email`, so this does not need separate mail settings.
+- The studio inbox (`contact_email`, otherwise petitebotanicalsnz@gmail.com) receives the customer and the basket. Reply goes to the customer. The first notice may ask the inbox to confirm the mail handoff, the same way the contact form does.
+- The confirmation letter is stored on the order. With `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, and `MAIL_FROM` set, or with `RESEND_API_KEY` and `MAIL_FROM`, that letter is sent as well. Until then, open it from the order in your own email.
+
+On an order you can correct the customer’s details, mark it making, ready to collect, or collected, copy the lockbox text, and keep every letter you send. The customer’s copy of a paid order is at `/order/` plus its receipt token. That link is unlisted.
 
 If `STRIPE_SECRET_KEY` is missing, the basket still works and checkout explains that a Stripe key is required. Nothing is charged.
 
