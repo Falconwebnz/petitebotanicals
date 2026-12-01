@@ -15,7 +15,7 @@
     <% } %>
   <% } else if (block.type === 'button') { %>
     <% if (!blocks[i - 1] || blocks[i - 1].type !== 'button') { %><div class="text-tabs"><% } %>
-    <a class="text-tab" href="<%= block.href %>" target="_blank" rel="noopener"><%= block.text %></a>
+    <a class="text-tab" href="<%= block.href %>"<% if (String(block.href).indexOf('http') === 0) { %> target="_blank" rel="noopener noreferrer"<% } %>><%= block.text %></a>
     <% if (!blocks[i + 1] || blocks[i + 1].type !== 'button') { %></div><% } %>
   <% } else { %>
     <p<% if (typeof lead !== 'undefined' && lead && i === 0) { %> class="policy-lead"<% } %>><%- include('rich', { parts: block.parts }) %></p>

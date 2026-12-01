@@ -10,7 +10,7 @@
   <section class="section" style="padding-top:1.4rem;">
     <div class="still-wrap" style="max-width:720px;">
       <% if (!cart.items.length) { %>
-        <div class="empty">Nothing to pay for yet. <a href="/shop" target="_blank" rel="noopener">Return to the shop</a>.</div>
+        <div class="empty">Nothing to pay for yet. <a href="/shop">Return to the shop</a>.</div>
       <% } else { %>
         <ul style="padding-left:1.1rem;">
           <% cart.items.forEach(function (item) { %>
@@ -27,16 +27,27 @@
         <% if (stripeError) { %>
           <div class="notice"><strong><%= stripeError %></strong><p>The basket has not been cleared.</p></div>
         <% } %>
-        <form id="checkout-form" method="post" action="/checkout">
+        <form id="checkout-form" class="checkout-form" method="post" action="/checkout">
+          <div class="checkout-details">
+            <h2 class="fulfil-heading">Who the order is for</h2>
+            <label for="customer_name">Name</label>
+            <input id="customer_name" name="customer_name" type="text" autocomplete="name" maxlength="80" required value="<%= customer.name %>"<% if (customerErrors.name) { %> aria-invalid="true" aria-describedby="name-error"<% } %>>
+            <% if (customerErrors.name) { %><p class="field-error" id="name-error"><%= customerErrors.name %></p><% } %>
+            <label for="customer_email">Email</label>
+            <input id="customer_email" name="customer_email" type="email" autocomplete="email" maxlength="120" required value="<%= customer.email %>"<% if (customerErrors.email) { %> aria-invalid="true" aria-describedby="email-error"<% } %>>
+            <% if (customerErrors.email) { %><p class="field-error" id="email-error"><%= customerErrors.email %></p><% } %>
+            <label for="customer_phone">Mobile</label>
+            <input id="customer_phone" name="customer_phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" required value="<%= customer.phone %>"<% if (customerErrors.phone) { %> aria-invalid="true" aria-describedby="phone-error"<% } else { %> aria-describedby="phone-prompt"<% } %>>
+            <p class="fine" id="phone-prompt">We’ll text this number when the order is in the lockbox. The padlock code is the last four digits.</p>
+            <% if (customerErrors.phone) { %><p class="field-error" id="phone-error"><%= customerErrors.phone %></p><% } %>
+          </div>
           <div class="fulfilment">
             <% if (localCollection) { %>
               <h2 id="arrival-heading" class="fulfil-heading">Click and collect</h2>
               <input type="hidden" name="fulfilment" value="pickup">
               <div id="pickup-box" class="fulfil-panel is-open">
-                <p class="lockbox-line" id="pickup-prompt">Enter the last four digits of your mobile number. This is your padlock code.<br>We’ll text you when your order is in the lockbox.</p>
-                <label for="pickup_note">Padlock code — last 4 digits of your mobile number</label>
-                <input id="pickup_note" name="pickup_note" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" required value="<%= pickupNote %>"<% if (phoneError) { %> aria-invalid="true" aria-describedby="pickup-error"<% } else { %> aria-describedby="pickup-prompt"<% } %>>
-                <% if (phoneError) { %><p class="field-error" id="pickup-error"><%= phoneError %></p><% } %>
+                <label for="pickup_note">Note for the collection <span class="optional">Optional</span></label>
+                <textarea id="pickup_note" name="pickup_note" maxlength="500" placeholder="A time that suits, or anything we should know."><%= pickupNote %></textarea>
               </div>
             <% } else { %>
               <h2 id="arrival-heading" class="fulfil-heading">How the parcel arrives</h2>
@@ -50,16 +61,14 @@
                 <textarea id="shipping_note" name="shipping_note" maxlength="500" aria-describedby="shipping-prompt"><%= shippingNote %></textarea>
               </div>
               <div id="pickup-box" class="fulfil-panel">
-                <p class="lockbox-line" id="pickup-prompt">Enter the last four digits of your mobile number. This is your padlock code.<br>We’ll text you when your order is in the lockbox.</p>
-                <label for="pickup_note">Padlock code — last 4 digits of your mobile number</label>
-                <input id="pickup_note" name="pickup_note" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" value="<%= pickupNote %>"<% if (phoneError) { %> aria-invalid="true" aria-describedby="pickup-error"<% } else { %> aria-describedby="pickup-prompt"<% } %>>
-                <% if (phoneError) { %><p class="field-error" id="pickup-error"><%= phoneError %></p><% } %>
+                <label for="pickup_note">Note for the collection <span class="optional">Optional</span></label>
+                <textarea id="pickup_note" name="pickup_note" maxlength="500"><%= pickupNote %></textarea>
               </div>
             <% } %>
           </div>
           <button class="btn-still" type="submit" <%= stripeReady ? '' : 'disabled' %>>Pay now</button>
         </form>
-        <p class="fine">Prices are in New Zealand dollars. We do not store your card number.</p>
+        <p class="fine">Prices are in New Zealand dollars. We do not store your card number.<% if (stripeReady) { %> Stripe emails a payment receipt, and we keep the order so we can write to you about collection.<% } %></p>
         <%- include('partials/policy-links') %>
         <script>
           (function () {
@@ -67,13 +76,19 @@
             var pickup = document.getElementById('fulfil-pickup');
             var shipping = document.getElementById('shipping_note');
             var pickupNote = document.getElementById('pickup_note');
-            if (!pickupNote) return;
+            var customerName = document.getElementById('customer_name');
+            var customerEmail = document.getElementById('customer_email');
+            var customerPhone = document.getElementById('customer_phone');
+            if (!customerPhone) return;
             var timer = null;
             function send() {
               var isPickup = !delivery || (pickup && pickup.checked);
               var body = new URLSearchParams();
               body.set('fulfilment', isPickup ? 'pickup' : 'delivery');
-              body.set('note', isPickup ? pickupNote.value : (shipping ? shipping.value : ''));
+              body.set('note', isPickup ? (pickupNote ? pickupNote.value : '') : (shipping ? shipping.value : ''));
+              body.set('customer_name', customerName ? customerName.value : '');
+              body.set('customer_email', customerEmail ? customerEmail.value : '');
+              body.set('customer_phone', customerPhone.value);
               fetch('/checkout/note', {
                 method: 'POST',
                 headers: {
@@ -91,7 +106,10 @@
             if (delivery) delivery.addEventListener('change', queue);
             if (pickup) pickup.addEventListener('change', queue);
             if (shipping) shipping.addEventListener('input', queue);
-            pickupNote.addEventListener('input', queue);
+            if (pickupNote) pickupNote.addEventListener('input', queue);
+            if (customerName) customerName.addEventListener('input', queue);
+            if (customerEmail) customerEmail.addEventListener('input', queue);
+            customerPhone.addEventListener('input', queue);
           })();
         </script>
       <% } %>

@@ -1,6 +1,6 @@
 <% var cardImage = liveImage(product.image); %>
 <article class="batch-card">
-  <a class="batch-visual" href="/product/<%= product.slug %>" target="_blank" rel="noopener">
+  <a class="batch-visual" href="/product/<%= product.slug %>">
     <% if (cardImage) { %>
       <img src="<%= cardImage %>" alt="<%= shopName(product.name) %>" oncontextmenu="return false;">
     <% } else { %>
@@ -13,7 +13,7 @@
   <div class="batch-body">
     <%- include('stock-label', { product: product }) %>
     <div class="batch-cat"><%= product.category_name %></div>
-    <h3><a href="/product/<%= product.slug %>" target="_blank" rel="noopener"><%= shopName(product.name) %></a></h3>
+    <h3><a href="/product/<%= product.slug %>"><%= shopName(product.name) %></a></h3>
     <p class="price"><%= nzd(product.price_cents) %><% if (product.size) { %><span class="price-size"> · <%= product.size %></span><% } %></p>
     <% if (product.short_description) { %><p class="batch-blurb"><%= product.short_description %></p><% } %>
   </div>

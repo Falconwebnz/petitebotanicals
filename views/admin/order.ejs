@@ -1,0 +1,147 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<main>
+  <%- include('../partials/desk-bar') %>
+  <section class="section" style="padding-top:1.4rem;">
+    <div class="still-wrap order-desk">
+      <p class="fine"><a href="/admin/orders">Orders</a></p>
+      <h1 class="serif" style="font-size:3rem;margin:0;">Order <%= number %></h1>
+      <p><%= statusLabel %> · <%= when %><% if (order.amount_cents) { %> · <%= nzd(order.amount_cents) %><% } %></p>
+      <div class="order-desk-grid">
+        <div>
+          <div class="form-card">
+            <h2>What they bought</h2>
+            <% if (!items.length) { %>
+              <p>No items were recorded on this order.</p>
+            <% } else { %>
+              <table class="desk-table">
+                <thead><tr><th>Item</th><th>Qty</th><th>Price</th></tr></thead>
+                <tbody>
+                  <% items.forEach(function (item) { %>
+                    <tr>
+                      <td><%= item.name %><% if (item.size) { %><div class="muted"><%= item.size %></div><% } %></td>
+                      <td><%= item.qty %></td>
+                      <td><%= nzd(item.line_cents) %></td>
+                    </tr>
+                  <% }) %>
+                </tbody>
+              </table>
+            <% } %>
+          </div>
+          <div class="form-card">
+            <h2>Customer</h2>
+            <form method="post" action="/admin/orders/<%= order.id %>/customer">
+              <label for="customer_name">Name</label>
+              <input id="customer_name" name="customer_name" type="text" maxlength="80" value="<%= order.customer_name || '' %>">
+              <label for="customer_email">Email</label>
+              <input id="customer_email" name="customer_email" type="email" maxlength="120" value="<%= order.customer_email || '' %>">
+              <label for="customer_phone">Mobile</label>
+              <input id="customer_phone" name="customer_phone" type="tel" maxlength="20" value="<%= order.customer_phone || '' %>">
+              <% if (padlock) { %><p class="fine">Padlock code <%= padlock %>, the last four digits of this mobile.</p><% } %>
+              <label for="note">Collection note</label>
+              <textarea id="note" name="note" maxlength="500"><%= order.note || '' %></textarea>
+              <button class="btn-still" type="submit">Save details</button>
+            </form>
+            <p class="form-actions">
+              <% if (order.customer_email) { %><a class="btn-line" href="mailto:<%= order.customer_email %>">Email <%= order.customer_name || 'the customer' %></a><% } %>
+              <% if (order.customer_phone) { %><a class="btn-line" href="tel:<%= order.customer_phone %>">Call</a><% } %>
+              <% if (order.receipt_token) { %><a class="btn-line" href="/order/<%= order.receipt_token %>" target="_blank" rel="noopener">Customer copy</a><% } %>
+            </p>
+          </div>
+          <% if (!open) { %>
+            <div class="form-card">
+              <h2>Text when it is in the lockbox</h2>
+              <textarea class="letter" readonly rows="4"><%= textScript %></textarea>
+              <p class="fine">Copy this into your messages. The padlock code is already in it.</p>
+            </div>
+          <% } %>
+        </div>
+        <div>
+          <div class="form-card">
+            <h2>Order progress</h2>
+            <div class="order-actions">
+              <% if (order.stock_applied && order.status !== 'making') { %>
+                <form method="post" action="/admin/orders/<%= order.id %>/status"><input type="hidden" name="status" value="making"><button class="btn-line" type="submit">Making</button></form>
+              <% } %>
+              <% if (order.stock_applied && order.status !== 'ready') { %>
+                <form method="post" action="/admin/orders/<%= order.id %>/status"><input type="hidden" name="status" value="ready"><button class="btn-line" type="submit">Ready to collect</button></form>
+              <% } %>
+              <% if (order.stock_applied && order.status !== 'collected') { %>
+                <form method="post" action="/admin/orders/<%= order.id %>/status"><input type="hidden" name="status" value="collected"><button class="btn-line" type="submit">Collected</button></form>
+              <% } %>
+              <% if (order.status !== 'cancelled' && order.status !== 'collected') { %>
+                <form method="post" action="/admin/orders/<%= order.id %>/status"><input type="hidden" name="status" value="cancelled"><button class="btn-line" type="submit">Cancel</button></form>
+              <% } %>
+              <% if (order.status === 'cancelled' && order.stock_applied) { %>
+                <form method="post" action="/admin/orders/<%= order.id %>/status"><input type="hidden" name="status" value="paid"><button class="btn-line" type="submit">Reopen as paid</button></form>
+              <% } %>
+            </div>
+            <% if (order.stock_applied) { %>
+              <form method="post" action="/admin/orders/<%= order.id %>/confirm">
+                <button class="btn-still" type="submit">Send confirmation again</button>
+              </form>
+            <% } %>
+            <% if (open && order.customer_email) { %>
+              <form method="post" action="/admin/orders/<%= order.id %>/message">
+                <input type="hidden" name="kind" value="recovery">
+                <textarea name="body" hidden><%= recoveryLetter %></textarea>
+                <button class="btn-still" type="submit">Send basket reminder</button>
+              </form>
+              <p class="fine">Nothing was charged. The reminder brings them back to this basket.</p>
+            <% } %>
+            <% if (order.stripe_session_id) { %><p class="fine">Stripe session <%= order.stripe_session_id %></p><% } %>
+          </div>
+          <div class="form-card" id="write">
+            <h2>Write to the customer</h2>
+            <form method="post" action="/admin/orders/<%= order.id %>/message">
+              <label for="letter">Message</label>
+              <textarea id="letter" name="body" maxlength="2000" required></textarea>
+              <div class="order-actions">
+                <button class="btn-still" type="submit">Send</button>
+                <button class="btn-line" type="submit" name="note" value="1">Save as a desk note</button>
+                <button class="btn-line" type="button" id="use-ready">Use the lockbox note</button>
+              </div>
+            </form>
+            <% if (!mailReady) { %><p class="fine">Send keeps the letter here and opens it in your email when outgoing mail is not configured. A desk note stays on this order only.</p><% } %>
+          </div>
+          <div class="form-card">
+            <h2>Correspondence</h2>
+            <% if (!messages.length) { %>
+              <p>Nothing has been written on this order yet.</p>
+            <% } %>
+            <% messages.forEach(function (message) { %>
+              <article class="letter-card">
+                <p class="muted"><%= message.when %> · <%= message.kindLabel %> · <%= message.statusLabel %></p>
+                <% if (message.subject) { %><p><strong><%= message.subject %></strong></p><% } %>
+                <% if (message.recipient && message.kind !== 'note') { %><p class="fine">To <%= message.recipient %></p><% } %>
+                <pre class="letter"><%= message.body %></pre>
+                <% if (message.detail) { %><p class="fine"><%= message.detail %></p><% } %>
+                <% if (message.mailto && message.status !== 'sent') { %>
+                  <p class="form-actions">
+                    <a class="btn-line" href="<%= message.mailto %>">Open in your email</a>
+                  </p>
+                  <form method="post" action="/admin/orders/<%= order.id %>/messages/<%= message.id %>/sent">
+                    <button class="btn-line" type="submit">Mark sent</button>
+                  </form>
+                <% } %>
+              </article>
+            <% }) %>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+  (function () {
+    var button = document.getElementById('use-ready');
+    var letter = document.getElementById('letter');
+    if (!button || !letter) return;
+    var ready = <%- JSON.stringify(readyLetter).replace(/</g, '\\u003c') %>;
+    button.addEventListener('click', function () {
+      letter.value = ready;
+      letter.focus();
+    });
+  })();
+</script>
+<%- include('../partials/footer') %>

@@ -35,7 +35,7 @@
             <ul class="search-terms">
               <% terms.forEach(function (entry) { %>
                 <li>
-                  <a href="/glossary#<%= entry.id %>" target="_blank" rel="noopener"><%= entry.term %></a>
+                  <a href="/glossary#<%= entry.id %>"><%= entry.term %></a>
                   <% if (entry.inci) { %><p class="inci">INCI · <%= entry.inci %></p><% } %>
                   <% if (entry.snippet) { %><p><%= entry.snippet %></p><% } %>
                 </li>

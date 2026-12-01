@@ -6,6 +6,11 @@
     <div class="still-wrap">
       <h1 class="serif" style="font-size:3.2rem;">Good to see you.</h1>
       <div class="trust-grid" style="margin-top:1.5rem;">
+        <article style="border-color:var(--line);"><h3><a href="/admin/orders?view=open"><%= counts.orders %></a></h3><p>Paid orders to make</p></article>
+        <article style="border-color:var(--line);"><h3><a href="/admin/orders?view=ready"><%= counts.ready %></a></h3><p>Ready to collect</p></article>
+        <article style="border-color:var(--line);"><h3><a href="/admin/orders?view=unfinished"><%= counts.unfinished %></a></h3><p>Unfinished checkouts to recover</p></article>
+      </div>
+      <div class="trust-grid" style="margin-top:1.5rem;">
         <article style="border-color:var(--line);"><h3><%= counts.products %></h3><p>Products on the bench</p></article>
         <article style="border-color:var(--line);"><h3><%= counts.featured %></h3><p>Featured on the homepage</p></article>
         <article style="border-color:var(--line);"><h3><%= counts.starters %></h3><p>Starter cards to replace</p></article>

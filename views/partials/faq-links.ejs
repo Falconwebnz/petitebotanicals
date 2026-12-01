@@ -1,6 +1,6 @@
 <nav class="faq-more" aria-label="<%= typeof aria !== 'undefined' && aria ? aria : 'Related reading' %>">
   <% (links || []).forEach(function (link) { %>
-    <a href="<%= link.href %>"<% if (String(link.href).charAt(0) !== '#') { %> target="_blank" rel="noopener"<% } %>>
+    <a href="<%= link.href %>"<% if (String(link.href).indexOf('http') === 0) { %> target="_blank" rel="noopener noreferrer"<% } %>>
       <%- include('link-icon', { icon: link.icon }) %>
       <span><%= link.label %></span>
     </a>

@@ -3,16 +3,31 @@
 <main>
   <section class="section">
     <div class="still-wrap" style="max-width:680px;">
-      <% if (paid) { %>
-        <p class="eyebrow">Canterbury</p>
+      <% if (paid && order) { %>
+        <p class="eyebrow">Order <%= number %></p>
         <h1 class="serif" style="font-size:clamp(2.8rem,6vw,4.4rem);line-height:.95;">Thank you for your order!</h1>
-        <p>Your order is being made. The padlock code is the last four digits of the mobile number you gave us. We text you when it is in the lockbox, and where to collect it.</p>
+        <p>Your order is being made<% if (order.customer_name) { %>, <%= order.customer_name %><% } %>. We have <%= order.customer_email %> and the mobile ending <%= padlock %>.</p>
+        <ul class="order-lines">
+          <% items.forEach(function (item) { %>
+            <li><%= item.name %><% if (item.size) { %> · <%= item.size %><% } %> × <%= item.qty %> — <%= nzd(item.line_cents) %></li>
+          <% }) %>
+        </ul>
+        <p class="buy-price"><%= nzd(order.amount_cents) %></p>
+        <% if (confirmed === 'sent') { %>
+          <p>A confirmation is on its way to <%= order.customer_email %>.</p>
+        <% } else { %>
+          <p>Stripe sends a payment receipt to <%= order.customer_email %>. We also keep this order, and we can write to you from the studio.</p>
+        <% } %>
+        <p>The padlock code is the last four digits of the mobile number you gave us<% if (padlock) { %> (<%= padlock %>)<% } %>. We’ll text you when it is in the lockbox, and where to collect it.</p>
+        <% if (order.receipt_token) { %>
+          <p class="fine"><a href="/order/<%= order.receipt_token %>">Keep a copy of this order</a>.</p>
+        <% } %>
       <% } else { %>
         <p class="eyebrow">Checkout</p>
-        <h1 class="serif" style="font-size:clamp(2.8rem,6vw,4.4rem);line-height:.95;">Your order is with us.</h1>
-        <p>This page is where a finished checkout returns. If you opened it directly, no payment has been taken and the basket is unchanged.</p>
+        <h1 class="serif" style="font-size:clamp(2.8rem,6vw,4.4rem);line-height:.95;">No payment was taken.</h1>
+        <p>This page is where a finished checkout returns. Opening it directly does not place an order, and the basket is unchanged.</p>
       <% } %>
-      <p><a class="btn-still" href="/shop" target="_blank" rel="noopener">Back to the shop</a></p>
+      <p><a class="btn-still" href="/shop">Back to the shop</a></p>
     </div>
   </section>
 </main>

@@ -11,6 +11,8 @@ const { PAGE_COPY, PAGE_GROUPS, segments, parsePolicy, aboutBlocks, parseGlossar
 const { MOCK_POOLS } = require('./lib/seed');
 const { REVIEWED, FAQ_TOPICS, CATEGORY_FAQS, PRODUCT_FAQS, GENERAL_FAQS, categoryHeading } = require('./lib/faq-copy');
 const { fingerprint, withoutGlossaryPrompt, CATEGORY_COPY, PRODUCT_COPY, PRODUCT_RENAMES, FAQ_EDITS, FAQ_TEXT_FIXES } = require('./lib/copy-polish');
+const orders = require('./lib/orders');
+const correspondence = require('./lib/correspondence');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -21,7 +23,7 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
 // Registered before the form parser so the raw body is still available for the signature.
-app.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }), (req, res) => {
+app.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }), async (req, res) => {
   const webhookSecret = stripeValue('STRIPE_WEBHOOK_SECRET');
   if (!webhookSecret || !stripeReady()) {
     return res.status(503).type('text').send('Stripe webhook is not configured.');
@@ -35,7 +37,7 @@ app.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb'
   }
   if (event.type === 'checkout.session.completed') {
     try {
-      applyPaidCheckoutSession(event.data.object);
+      await finishPaidOrder(event.data.object, shopOrigin());
     } catch (err) {
       console.error('Stripe webhook could not record the paid order.');
       return res.status(500).type('text').send('Order was not recorded.');
@@ -301,13 +303,120 @@ function stockProblems(cart) {
   return problems;
 }
 
-function rememberOrderItems(orderId, cart) {
-  if (!orderId) return;
-  db.run('UPDATE orders SET items_json = ? WHERE id = ?', [
-    JSON.stringify(cart.items.map((item) => ({ id: item.product.id, qty: item.qty }))),
-    orderId,
-  ]);
+function shopOrigin(req) {
+  if (publicUrl) return String(publicUrl).replace(/\/$/, '');
+  if (req) return req.protocol + '://' + req.get('host');
+  return 'https://petitebotanicals.onrender.com';
+}
+
+function presentItems(order) {
+  return orders.parseItems(order && order.items_json).map((line) => {
+    if (line.name) return line;
+    const product = db.get('SELECT name, size, price_cents FROM products WHERE id = ?', [Number(line.id)]);
+    const qty = Math.max(1, Math.floor(Number(line.qty) || 1));
+    const unit = product ? Number(product.price_cents) || 0 : 0;
+    return {
+      id: Number(line.id) || 0,
+      name: product ? shopName(product.name) : 'Item',
+      size: product ? product.size || '' : '',
+      qty,
+      unit_cents: unit,
+      line_cents: unit * qty,
+    };
+  });
+}
+
+function orderMessages(orderId) {
+  return db.all('SELECT * FROM order_messages WHERE order_id = ? ORDER BY id', [orderId]);
+}
+
+function recordMessage(orderId, letter, recipient, result) {
+  db.run(
+    `INSERT INTO order_messages
+      (order_id, created_at, kind, direction, recipient, subject, body, status, detail)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      orderId,
+      new Date().toISOString(),
+      letter.kind,
+      letter.kind === 'note' ? 'note' : 'out',
+      recipient || '',
+      letter.subject || '',
+      letter.text,
+      result.status,
+      String(result.detail || '').slice(0, 240),
+    ]
+  );
   db.save();
+}
+
+async function sendLetter(order, letter, recipient, options) {
+  options = options || {};
+  const result = await correspondence.deliverLetter({
+    to: recipient,
+    letter,
+    shop: !!options.shop,
+    replyTo: options.replyTo || '',
+    origin: options.origin || shopOrigin(),
+  });
+  recordMessage(order.id, letter, recipient, result);
+  return result;
+}
+
+async function sendOnce(order, column, letter, recipient, options) {
+  const nonce = orders.newToken().slice(0, 16);
+  db.run(orders.claimSql(column), [nonce, order.id]);
+  db.save();
+  const claimed = db.get('SELECT ' + column + ' AS mark FROM orders WHERE id = ?', [order.id]);
+  if (!claimed || claimed.mark !== nonce) return null;
+  let result;
+  try {
+    result = await sendLetter(order, letter, recipient, options);
+  } catch (err) {
+    result = { status: 'failed', detail: 'The letter was not sent.' };
+    recordMessage(order.id, letter, recipient, result);
+  }
+  db.run('UPDATE orders SET ' + column + ' = ? WHERE id = ?', [result.status, order.id]);
+  db.save();
+  return result;
+}
+
+function saveCheckoutOrder(req, cart) {
+  const choice = readFulfilment(req.body);
+  const customer = orders.customerFromBody(req.body);
+  req.session.fulfilment = {
+    method: choice.method,
+    note: choice.note,
+    name: customer.name,
+    email: customer.email,
+    phone: customer.phone,
+  };
+  const items = JSON.stringify(orders.snapshotItems(cart.items));
+  const amount = cart.subtotal;
+  const now = new Date().toISOString();
+  let id = Number(req.session.draftOrderId) || 0;
+  const existing = id ? db.get('SELECT id, status, receipt_token FROM orders WHERE id = ?', [id]) : null;
+  if (existing && orders.OPEN_STATUSES.includes(existing.status)) {
+    db.run(
+      `UPDATE orders
+       SET fulfilment = ?, note = ?, customer_name = ?, customer_email = ?, customer_phone = ?, items_json = ?, amount_cents = ?
+       WHERE id = ?`,
+      [choice.method, choice.note, customer.name, customer.email, customer.phone, items, amount, id]
+    );
+    if (!existing.receipt_token) {
+      db.run('UPDATE orders SET receipt_token = ? WHERE id = ?', [orders.newToken(), id]);
+    }
+  } else {
+    id = db.run(
+      `INSERT INTO orders
+        (created_at, fulfilment, note, status, customer_name, customer_email, customer_phone, items_json, amount_cents, receipt_token)
+       VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?)`,
+      [now, choice.method, choice.note, customer.name, customer.email, customer.phone, items, amount, orders.newToken()]
+    );
+    req.session.draftOrderId = id;
+  }
+  db.save();
+  return { id, method: choice.method, note: choice.note, customer };
 }
 
 function orderIdFromCheckoutSession(session) {
@@ -323,38 +432,78 @@ function orderIdFromCheckoutSession(session) {
 }
 
 function applyPaidCheckoutSession(session) {
-  if (!session || session.payment_status !== 'paid') return false;
+  if (!session || session.payment_status !== 'paid') return 0;
   const orderId = orderIdFromCheckoutSession(session);
-  if (!orderId) return false;
-  const row = db.get('SELECT stripe_session_id FROM orders WHERE id = ?', [orderId]);
-  if (row && !row.stripe_session_id) {
-    db.run('UPDATE orders SET stripe_session_id = ? WHERE id = ?', [session.id, orderId]);
-    db.save();
-  }
+  if (!orderId) return 0;
+  const order = db.get('SELECT * FROM orders WHERE id = ?', [orderId]);
+  if (!order) return 0;
+  const incoming = orders.customerFromSession(session);
+  const merged = orders.mergeCustomer(order, incoming);
+  const amount = incoming.amount_cents || Number(order.amount_cents) || 0;
+  db.run(
+    `UPDATE orders
+     SET stripe_session_id = ?, customer_name = ?, customer_email = ?, customer_phone = ?, amount_cents = ?,
+         paid_at = ?, stripe_payment_intent = ?, stripe_customer_id = ?, receipt_token = ?
+     WHERE id = ?`,
+    [
+      session.id || order.stripe_session_id || '',
+      merged.customer_name,
+      merged.customer_email,
+      merged.customer_phone,
+      amount,
+      order.paid_at || new Date().toISOString(),
+      incoming.payment_intent || order.stripe_payment_intent || '',
+      incoming.customer_id || order.stripe_customer_id || '',
+      order.receipt_token || orders.newToken(),
+      orderId,
+    ]
+  );
+  db.save();
   takeStockForPaidOrder(orderId);
-  const order = db.get('SELECT status, stock_applied FROM orders WHERE id = ?', [orderId]);
-  return !!(order && order.status === 'paid' && Number(order.stock_applied));
+  const saved = db.get('SELECT status, stock_applied FROM orders WHERE id = ?', [orderId]);
+  return saved && saved.status !== 'draft' && saved.status !== 'checkout' && Number(saved.stock_applied) ? orderId : 0;
 }
 
 function takeStockForPaidOrder(orderId) {
   if (!orderId) return;
   const order = db.get('SELECT * FROM orders WHERE id = ?', [orderId]);
   if (!order || order.stock_applied) return;
-  let items = [];
-  try {
-    items = JSON.parse(order.items_json || '[]');
-  } catch (err) {
-    items = [];
-  }
-  items.forEach((line) => {
+  orders.parseItems(order.items_json).forEach((line) => {
     const product = db.get('SELECT id, stock, launched FROM products WHERE id = ?', [Number(line.id)]);
     if (!product || !Number(product.launched)) return;
     const qty = Math.max(0, parseInt(line.qty, 10) || 0);
     const next = Math.max(0, readStock(product.stock) - qty);
     db.run('UPDATE products SET stock = ?, in_stock = ? WHERE id = ?', [next, next > 0 ? 1 : 0, product.id]);
   });
-  db.run('UPDATE orders SET status = ?, stock_applied = 1 WHERE id = ?', ['paid', order.id]);
+  db.run('UPDATE orders SET status = ?, stock_applied = 1 WHERE id = ?', [orders.nextPaidStatus(order.status), order.id]);
   db.save();
+}
+
+async function finishPaidOrder(session, origin) {
+  const orderId = applyPaidCheckoutSession(session);
+  if (!orderId) return null;
+  try {
+    await correspondPaid(orderId, origin);
+  } catch (err) {
+    console.error('Paid order ' + orderId + ' was recorded. The correspondence was not.');
+  }
+  return db.get('SELECT * FROM orders WHERE id = ?', [orderId]);
+}
+
+async function correspondPaid(orderId, origin) {
+  const order = db.get('SELECT * FROM orders WHERE id = ?', [orderId]);
+  if (!order || !orders.FULFILLED_STATUSES.includes(order.status)) return;
+  const items = presentItems(order);
+  const site = origin || shopOrigin();
+  await sendOnce(order, 'confirmation_status', orders.confirmationLetter(order, items, site), order.customer_email, {
+    origin: site,
+    replyTo: contactInbox(),
+  });
+  await sendOnce(order, 'notice_status', orders.shopNotice(order, items), contactInbox(), {
+    shop: true,
+    replyTo: order.customer_email,
+    origin: site,
+  });
 }
 
 function stripeValue(name) {
@@ -739,29 +888,16 @@ function readFulfilment(body) {
   return { method, note: cleanNote(raw) };
 }
 
-function persistFulfilment(req) {
-  const choice = readFulfilment(req.body);
-  req.session.fulfilment = choice;
-  const now = new Date().toISOString();
-  const currentId = Number(req.session.draftOrderId) || 0;
-  const existing = currentId ? db.get('SELECT id FROM orders WHERE id = ?', [currentId]) : null;
-  if (existing) {
-    db.run('UPDATE orders SET fulfilment = ?, note = ? WHERE id = ?', [choice.method, choice.note, existing.id]);
-  } else {
-    req.session.draftOrderId = db.run(
-      'INSERT INTO orders (created_at, fulfilment, note, status) VALUES (?, ?, ?, ?)',
-      [now, choice.method, choice.note, 'draft']
-    );
-  }
-  db.save();
-  return choice;
-}
-
 function checkoutLocals(cart, opts) {
   opts = opts || {};
   const saved = opts.saved || { method: LOCAL_COLLECTION_ONLY ? 'pickup' : 'delivery', note: '' };
   const method = LOCAL_COLLECTION_ONLY || saved.method === 'pickup' ? 'pickup' : 'delivery';
   const note = saved.note || '';
+  const customer = opts.customer || {
+    name: saved.name || '',
+    email: saved.email || '',
+    phone: saved.phone || '',
+  };
   return {
     title: 'Checkout',
     cart,
@@ -773,7 +909,8 @@ function checkoutLocals(cart, opts) {
     fulfilment: method,
     shippingNote: method === 'delivery' ? note : '',
     pickupNote: method === 'pickup' ? note : '',
-    phoneError: opts.phoneError || '',
+    customer,
+    customerErrors: opts.customerErrors || {},
   };
 }
 
@@ -1133,7 +1270,7 @@ app.get('/search', (req, res) => {
 
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain').send(
-    'User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /cart\nDisallow: /checkout\nDisallow: /search\n\nSitemap: ' +
+    'User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /cart\nDisallow: /checkout\nDisallow: /order\nDisallow: /search\n\nSitemap: ' +
       req.protocol + '://' + req.get('host') + '/sitemap.xml\n'
   );
 });
@@ -1517,10 +1654,9 @@ app.get('/checkout', (req, res) => {
 });
 
 app.post('/checkout/note', (req, res) => {
-  if (!cartLines(req.session.cart).items.length) {
-    return res.status(400).json({ ok: false });
-  }
-  const saved = persistFulfilment(req);
+  const cart = cartLines(req.session.cart);
+  if (!cart.items.length) return res.status(400).json({ ok: false });
+  const saved = saveCheckoutOrder(req, cart);
   if (String(req.get('accept') || '').includes('application/json')) {
     return res.json({ ok: true, fulfilment: saved.method });
   }
@@ -1535,43 +1671,53 @@ app.post('/checkout', async (req, res) => {
     req.session.flash = problems.join(' ');
     return res.redirect('/cart');
   }
-  const saved = persistFulfilment(req);
-  if (saved.method === 'pickup' && saved.note.replace(/\D/g, '').length < 4) {
+  const saved = saveCheckoutOrder(req, cart);
+  const customer = orders.readCustomer(req.body, saved.method);
+  if (Object.keys(customer.errors).length) {
     return res.status(400).render('checkout', checkoutLocals(cart, {
       saved,
+      customer,
+      customerErrors: customer.errors,
       stripeReady: stripeReady(),
-      stripeError: null,
-      phoneError: 'Enter the last four digits of your mobile number.',
     }));
   }
-  rememberOrderItems(req.session.draftOrderId, cart);
   if (!stripeReady()) {
     return res.status(400).render('checkout', checkoutLocals(cart, {
       saved,
+      customer,
       stripeReady: false,
-      stripeError: null,
     }));
   }
   try {
     const stripe = require('stripe')(stripeSecret());
-    const origin = publicUrl || req.protocol + '://' + req.get('host');
+    const origin = shopOrigin(req);
+    const number = orders.orderNumber(saved.id);
     const sessionParams = {
       mode: 'payment',
       currency: 'nzd',
+      customer_email: customer.email,
+      customer_creation: 'always',
       line_items: cart.items.map((item) => ({
         quantity: item.qty,
         price_data: {
           currency: 'nzd',
           unit_amount: item.product.price_cents,
           product_data: {
-            name: item.product.name + (item.product.size ? ' · ' + item.product.size : ''),
+            name: shopName(item.product.name) + (item.product.size ? ' · ' + item.product.size : ''),
           },
         },
       })),
       metadata: {
         fulfilment: saved.method,
-        fulfilment_note: saved.note,
-        order_id: String(req.session.draftOrderId || ''),
+        fulfilment_note: String(saved.note || '').slice(0, 500),
+        order_id: String(saved.id || ''),
+        customer_name: customer.name,
+        customer_phone: customer.phone,
+      },
+      payment_intent_data: {
+        receipt_email: customer.email,
+        description: 'Petite Botanicals order ' + number,
+        metadata: { order_id: String(saved.id || '') },
       },
       success_url: origin + '/checkout/success?session_id={CHECKOUT_SESSION_ID}',
       cancel_url: origin + '/checkout/cancel',
@@ -1580,12 +1726,8 @@ app.post('/checkout', async (req, res) => {
       sessionParams.shipping_address_collection = { allowed_countries: ['NZ'] };
     }
     const session = await stripe.checkout.sessions.create(sessionParams);
-    if (req.session.draftOrderId) {
-      db.run('UPDATE orders SET status = ?, stripe_session_id = ? WHERE id = ?', [
-        'checkout',
-        session.id,
-        req.session.draftOrderId,
-      ]);
+    if (saved.id) {
+      db.run('UPDATE orders SET status = ?, stripe_session_id = ? WHERE id = ?', ['checkout', session.id, saved.id]);
       db.save();
     }
     return res.redirect(303, session.url);
@@ -1593,34 +1735,83 @@ app.post('/checkout', async (req, res) => {
     console.error('Checkout could not start.');
     return res.status(502).render('checkout', checkoutLocals(cart, {
       saved,
+      customer,
       stripeReady: true,
       stripeError: 'Payment could not be started. Your basket is still here.',
     }));
   }
 });
 
+app.get('/checkout/recover/:token', (req, res) => {
+  if (!orders.validToken(req.params.token)) return res.status(404).render('missing', { title: 'Not found', status: 404 });
+  const order = db.get('SELECT * FROM orders WHERE receipt_token = ?', [req.params.token]);
+  if (!order) return res.status(404).render('missing', { title: 'Not found', status: 404 });
+  if (!orders.OPEN_STATUSES.includes(order.status)) return res.redirect('/order/' + order.receipt_token);
+  const items = orders.parseItems(order.items_json).filter((line) => line.id && Number(line.qty) > 0);
+  req.session.cart = items.map((line) => ({ id: Number(line.id), qty: Math.floor(Number(line.qty)) }));
+  req.session.draftOrderId = order.id;
+  req.session.fulfilment = {
+    method: order.fulfilment,
+    note: order.note || '',
+    name: order.customer_name || '',
+    email: order.customer_email || '',
+    phone: order.customer_phone || '',
+  };
+  req.session.flash = 'Your basket is back. Check the details, then pay when you are ready.';
+  res.redirect('/checkout');
+});
+
+app.get('/order/:token', (req, res) => {
+  if (!orders.validToken(req.params.token)) return res.status(404).render('missing', { title: 'Not found', status: 404 });
+  const order = db.get('SELECT * FROM orders WHERE receipt_token = ?', [req.params.token]);
+  if (!order) return res.status(404).render('missing', { title: 'Not found', status: 404 });
+  res.render('receipt', {
+    title: 'Order ' + orders.orderNumber(order.id),
+    order,
+    items: presentItems(order),
+    number: orders.orderNumber(order.id),
+    when: orders.shopWhen(order.paid_at || order.created_at),
+    padlock: orders.padlockFor(order),
+    statusLabel: orders.statusLabel(order.status),
+    open: orders.OPEN_STATUSES.includes(order.status),
+  });
+});
+
 app.get('/checkout/success', async (req, res) => {
-  let paid = false;
+  let order = null;
   if (req.query.session_id && stripeReady()) {
     try {
       const stripe = require('stripe')(stripeSecret());
       const session = await stripe.checkout.sessions.retrieve(String(req.query.session_id));
-      paid = applyPaidCheckoutSession(session);
-      if (paid) {
+      order = await finishPaidOrder(session, shopOrigin(req));
+      if (order) {
         req.session.cart = [];
         delete req.session.draftOrderId;
         delete req.session.fulfilment;
       }
     } catch (err) {
-      paid = false;
+      order = null;
     }
   }
-  res.render('success', { title: 'Order received', paid });
+  res.render('success', {
+    title: 'Order received',
+    paid: !!order,
+    order,
+    items: order ? presentItems(order) : [],
+    number: order ? orders.orderNumber(order.id) : '',
+    padlock: order ? orders.padlockFor(order) : '',
+    confirmed: order ? order.confirmation_status : '',
+  });
 });
 
 app.get('/checkout/cancel', (req, res) => {
   const cart = cartLines(req.session.cart);
-  res.render('cancel', { title: 'Checkout cancelled', cart });
+  const saved = req.session.fulfilment || {};
+  res.render('cancel', {
+    title: 'Checkout cancelled',
+    cart,
+    kept: !!(saved.email || saved.name),
+  });
 });
 
 app.get('/admin/login', (req, res) => {
@@ -1655,8 +1846,265 @@ app.get('/admin', requireAdmin, (req, res) => {
     outOfStock: db.get('SELECT COUNT(*) AS n FROM products WHERE launched = 1 AND stock < 1').n,
     readyToLaunch: db.get('SELECT COUNT(*) AS n FROM products WHERE launched = 0 AND stock > 0').n,
     notes: db.get('SELECT COUNT(*) AS n FROM testimonials WHERE published = 1').n,
+    orders: db.get("SELECT COUNT(*) AS n FROM orders WHERE status IN ('paid', 'making')").n,
+    ready: db.get("SELECT COUNT(*) AS n FROM orders WHERE status = 'ready'").n,
+    unfinished: db.get("SELECT COUNT(*) AS n FROM orders WHERE status IN ('draft', 'checkout') AND (customer_email != '' OR customer_phone != '')").n,
   };
   res.render('admin/dashboard', { title: 'Desk', counts });
+});
+
+function orderView(order, origin) {
+  const items = presentItems(order);
+  const site = origin || shopOrigin();
+  return {
+    order,
+    items,
+    messages: orderMessages(order.id).map((message) => Object.assign({}, message, {
+      when: orders.shopWhen(message.created_at),
+      kindLabel: orders.kindLabel(message.kind),
+      statusLabel: orders.messageStatusLabel(message.status),
+      mailto: message.kind === 'note' ? '' : orders.mailto({
+        to: message.recipient || order.customer_email,
+        subject: message.subject,
+        body: message.body,
+      }),
+    })),
+    number: orders.orderNumber(order.id),
+    when: orders.shopWhen(order.paid_at || order.created_at),
+    padlock: orders.padlockFor(order),
+    statusLabel: orders.statusLabel(order.status),
+    textScript: orders.textScript(order),
+    readyLetter: orders.readyLetter(order, items).text,
+    recoveryLetter: orders.recoveryLetter(order, items, site).text,
+    mailReady: correspondence.mailConfigured(),
+    open: orders.OPEN_STATUSES.includes(order.status),
+  };
+}
+
+function loadOrder(id) {
+  if (!Number.isInteger(id) || id < 1) return null;
+  return db.get('SELECT * FROM orders WHERE id = ?', [id]);
+}
+
+function ordersForDesk(view, query) {
+  const needle = String(query || '').trim().toLowerCase();
+  return db.all('SELECT * FROM orders ORDER BY id DESC').filter((order) => {
+    const status = order.status;
+    const visible = view === 'all'
+      || (view === 'ready' && status === 'ready')
+      || (view === 'collected' && status === 'collected')
+      || (view === 'unfinished' && orders.OPEN_STATUSES.includes(status))
+      || (view === 'open' && !['collected', 'cancelled'].includes(status));
+    if (!visible) return false;
+    if (!needle) return true;
+    const items = presentItems(order).map((item) => item.name + ' ' + (item.size || '')).join(' ');
+    const haystack = [
+      orders.orderNumber(order.id),
+      String(order.id),
+      order.customer_name,
+      order.customer_email,
+      order.customer_phone,
+      order.note,
+      items,
+    ].join(' ').toLowerCase();
+    return haystack.includes(needle);
+  }).map((order) => ({
+    order,
+    number: orders.orderNumber(order.id),
+    when: orders.shopWhen(order.paid_at || order.created_at),
+    statusLabel: orders.statusLabel(order.status),
+    summary: presentItems(order).map((item) => orders.lineLabel(item) + ' × ' + item.qty).join(', '),
+    amount: Number(order.amount_cents) || 0,
+  }));
+}
+
+function customerDirectory() {
+  const grouped = new Map();
+  db.all('SELECT * FROM orders ORDER BY id DESC').forEach((order) => {
+    const email = String(order.customer_email || '').trim().toLowerCase();
+    const phone = orders.digits(order.customer_phone);
+    if (!email && !phone && !order.customer_name) return;
+    const key = email || (phone ? 'phone:' + phone : 'name:' + String(order.customer_name).toLowerCase());
+    const current = grouped.get(key) || {
+      key,
+      name: '',
+      email,
+      phone: order.customer_phone || '',
+      orders: 0,
+      spent: 0,
+      last: '',
+      unfinished: 0,
+    };
+    if (!current.name && order.customer_name) current.name = order.customer_name;
+    if (!current.phone && order.customer_phone) current.phone = order.customer_phone;
+    current.orders += 1;
+    if (orders.FULFILLED_STATUSES.includes(order.status)) current.spent += Number(order.amount_cents) || 0;
+    if (orders.OPEN_STATUSES.includes(order.status)) current.unfinished += 1;
+    if (!current.last) current.last = orders.shopWhen(order.paid_at || order.created_at);
+    grouped.set(key, current);
+  });
+  return Array.from(grouped.values());
+}
+
+app.get('/admin/orders', requireAdmin, (req, res) => {
+  const view = ['open', 'ready', 'unfinished', 'collected', 'all'].includes(req.query.view) ? req.query.view : 'open';
+  res.render('admin/orders', {
+    title: 'Orders',
+    view,
+    query: String(req.query.q || '').slice(0, 80),
+    rows: ordersForDesk(view, req.query.q),
+    mailReady: correspondence.mailConfigured(),
+    stripeReady: stripeReady(),
+  });
+});
+
+app.post('/admin/orders/recover-stripe', requireAdmin, async (req, res) => {
+  if (!stripeReady()) {
+    req.session.flash = 'Stripe is not connected, so there are no checkout sessions to read.';
+    return res.redirect('/admin/orders');
+  }
+  const stripe = require('stripe')(stripeSecret());
+  const pending = db.all(
+    "SELECT * FROM orders WHERE stripe_session_id != '' AND stripe_session_id IS NOT NULL AND (customer_email = '' OR customer_name = '')"
+  );
+  let filled = 0;
+  for (const order of pending) {
+    try {
+      const session = await stripe.checkout.sessions.retrieve(order.stripe_session_id);
+      if (!session || session.payment_status !== 'paid') continue;
+      const id = applyPaidCheckoutSession(session);
+      if (id) {
+        await correspondPaid(id, shopOrigin(req));
+        filled += 1;
+      }
+    } catch (err) {
+      console.error('Could not recover order ' + order.id + ' from Stripe.');
+    }
+  }
+  req.session.flash = filled
+    ? 'Recovered customer details for ' + filled + (filled === 1 ? ' order.' : ' orders.')
+    : 'No paid Stripe checkouts were missing a name or email.';
+  res.redirect('/admin/orders');
+});
+
+app.get('/admin/orders/:id', requireAdmin, (req, res) => {
+  const order = loadOrder(Number(req.params.id));
+  if (!order) return res.redirect('/admin/orders');
+  res.render('admin/order', Object.assign({ title: 'Order ' + orders.orderNumber(order.id) }, orderView(order, shopOrigin(req))));
+});
+
+app.post('/admin/orders/:id/customer', requireAdmin, (req, res) => {
+  const order = loadOrder(Number(req.params.id));
+  if (!order) return res.redirect('/admin/orders');
+  const customer = orders.customerFromBody(req.body);
+  db.run('UPDATE orders SET customer_name = ?, customer_email = ?, customer_phone = ?, note = ? WHERE id = ?', [
+    customer.name,
+    customer.email,
+    customer.phone,
+    orders.cleanLine(req.body.note, 500),
+    order.id,
+  ]);
+  db.save();
+  req.session.flash = 'Customer details saved.';
+  res.redirect('/admin/orders/' + order.id);
+});
+
+app.post('/admin/orders/:id/status', requireAdmin, (req, res) => {
+  const order = loadOrder(Number(req.params.id));
+  if (!order) return res.redirect('/admin/orders');
+  const next = String(req.body.status || '');
+  const allowed = ['paid', 'making', 'ready', 'collected', 'cancelled', 'checkout'];
+  if (!allowed.includes(next)) return res.redirect('/admin/orders/' + order.id);
+  if (next === 'paid' && !Number(order.stock_applied)) return res.redirect('/admin/orders/' + order.id);
+  if (next === 'checkout' && Number(order.stock_applied)) return res.redirect('/admin/orders/' + order.id);
+  db.run('UPDATE orders SET status = ? WHERE id = ?', [next, order.id]);
+  db.save();
+  const label = orders.statusLabel(next);
+  recordMessage(order.id, {
+    kind: 'note',
+    subject: '',
+    text: 'Status set to ' + label + '.',
+  }, '', { status: 'recorded', detail: '' });
+  req.session.flash = 'Order ' + orders.orderNumber(order.id) + ' is ' + label.toLowerCase() + '.';
+  res.redirect('/admin/orders/' + order.id);
+});
+
+app.post('/admin/orders/:id/message', requireAdmin, async (req, res) => {
+  const order = loadOrder(Number(req.params.id));
+  if (!order) return res.redirect('/admin/orders');
+  const text = String(req.body.body || '').replace(/\u0000/g, '').trim().slice(0, 2000);
+  if (text.length < 2) {
+    req.session.flash = 'Write a short note before saving it.';
+    return res.redirect('/admin/orders/' + order.id + '#write');
+  }
+  const noteOnly = req.body.note === '1';
+  const kind = req.body.kind === 'ready' ? 'ready' : req.body.kind === 'recovery' ? 'recovery' : 'message';
+  if (noteOnly) {
+    recordMessage(order.id, { kind: 'note', subject: 'Desk note', text }, '', { status: 'recorded', detail: '' });
+    req.session.flash = 'Note saved on the order.';
+    return res.redirect('/admin/orders/' + order.id);
+  }
+  if (!orders.OPEN_STATUSES.includes(order.status) && kind === 'recovery') {
+    req.session.flash = 'This order is already paid, so a basket reminder was not sent.';
+    return res.redirect('/admin/orders/' + order.id);
+  }
+  const subject = kind === 'ready'
+    ? orders.readyLetter(order, presentItems(order)).subject
+    : kind === 'recovery'
+      ? orders.recoveryLetter(order, presentItems(order), shopOrigin(req)).subject
+      : 'Petite Botanicals order ' + orders.orderNumber(order.id);
+  const result = await sendLetter(order, { kind, subject, text }, order.customer_email, {
+    replyTo: contactInbox(),
+    origin: shopOrigin(req),
+  });
+  req.session.flash = result.status === 'sent'
+    ? 'Sent to ' + order.customer_email + '.'
+    : orders.validEmail(order.customer_email)
+      ? 'Saved on the order. Open it in your email to send it.'
+      : 'Saved on the order. Add an email before it can be sent.';
+  res.redirect('/admin/orders/' + order.id);
+});
+
+app.post('/admin/orders/:id/confirm', requireAdmin, async (req, res) => {
+  const order = loadOrder(Number(req.params.id));
+  if (!order) return res.redirect('/admin/orders');
+  if (!orders.FULFILLED_STATUSES.includes(order.status)) {
+    req.session.flash = 'Send a confirmation after the order is paid.';
+    return res.redirect('/admin/orders/' + order.id);
+  }
+  const items = presentItems(order);
+  const letter = orders.confirmationLetter(order, items, shopOrigin(req));
+  const result = await sendLetter(order, letter, order.customer_email, {
+    replyTo: contactInbox(),
+    origin: shopOrigin(req),
+  });
+  if (!order.confirmation_status) {
+    db.run('UPDATE orders SET confirmation_status = ? WHERE id = ?', [result.status, order.id]);
+    db.save();
+  }
+  req.session.flash = result.status === 'sent'
+    ? 'Confirmation sent to ' + order.customer_email + '.'
+    : orders.validEmail(order.customer_email)
+      ? 'Confirmation saved. Open it in your email to send it.'
+      : 'Confirmation saved. Add an email before it can be sent.';
+  res.redirect('/admin/orders/' + order.id);
+});
+
+app.post('/admin/orders/:id/messages/:messageId/sent', requireAdmin, (req, res) => {
+  const order = loadOrder(Number(req.params.id));
+  const messageId = Number(req.params.messageId);
+  if (!order) return res.redirect('/admin/orders');
+  const message = db.get('SELECT id FROM order_messages WHERE id = ? AND order_id = ?', [messageId, order.id]);
+  if (message) {
+    db.run("UPDATE order_messages SET status = 'sent', detail = 'Sent from the studio email.' WHERE id = ?", [message.id]);
+    db.save();
+  }
+  req.session.flash = 'Marked as sent.';
+  res.redirect('/admin/orders/' + order.id);
+});
+
+app.get('/admin/customers', requireAdmin, (req, res) => {
+  res.render('admin/customers', { title: 'Customers', customers: customerDirectory() });
 });
 
 app.get('/admin/products', requireAdmin, (req, res) => {

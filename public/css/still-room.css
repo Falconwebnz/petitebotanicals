@@ -1635,8 +1635,9 @@ code, kbd {
   padding: 1.1rem;
   margin: 1rem 0 2rem;
 }
+.desk-table-wrap { overflow-x: auto; max-width: 100%; }
 label { display: block; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--olive); margin: 0.85rem 0 0.3rem; }
-input[type="text"], input[type="password"], input[type="number"], input[type="email"], textarea, select {
+input[type="text"], input[type="password"], input[type="number"], input[type="email"], input[type="tel"], input[type="search"], textarea, select {
   width: 100%;
   border: 1px solid var(--line);
   background: var(--paper);
@@ -2197,4 +2198,45 @@ textarea { min-height: 110px; }
   .loved-card { flex-basis: 100%; }
   .loved-track::after { flex-basis: 100%; }
   .to-top { right: 0.9rem; bottom: 0.9rem; }
+}
+
+.checkout-details {
+  box-sizing: border-box;
+  margin: 1.25rem 0 0;
+  padding: 0.95rem 1rem 1.1rem;
+  background: var(--cream);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.checkout-details .fulfil-heading { margin-bottom: 0.2rem; }
+.optional {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+.checkout-form input[aria-invalid="true"],
+.checkout-form textarea[aria-invalid="true"] { border-color: var(--rose); }
+.order-lines { padding-left: 1.1rem; }
+.order-lines li { margin: 0.35rem 0; }
+.order-views { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; margin: 1rem 0; }
+.order-views a { letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.78rem; text-decoration: none; }
+.order-views a[aria-current="page"] { text-decoration: underline; text-underline-offset: 0.18em; }
+.order-search { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; margin: 0.5rem 0 1rem; }
+.order-search label { margin: 0; }
+.order-search input { width: min(100%, 22rem); }
+.order-desk-grid { display: grid; grid-template-columns: 1fr; gap: 0.5rem; }
+.order-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin: 0.8rem 0; }
+.order-actions form, .form-card form { margin: 0; }
+.letter {
+  white-space: pre-wrap;
+  font: inherit;
+  margin: 0.4rem 0;
+}
+textarea.letter { min-height: 0; }
+.letter-card { border-top: 1px solid var(--line); padding: 0.9rem 0; }
+.letter-card:first-of-type { border-top: 0; }
+.form-card h2 { font-size: 1.8rem; margin: 0 0 0.4rem; }
+@media (min-width: 900px) {
+  .order-desk-grid { grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
 }
