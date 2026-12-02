@@ -17,26 +17,30 @@ npm start
 
 Open http://localhost:3000
 
+The live shop is https://petitebotanicals.co.nz
+
 The SQLite database is created on first start at `data/still-room.sqlite` and seeded from the brand documents. Delete that file and restart to seed again. Uploaded images are stored in the database.
 
 ## Hosting
 
-The live shop runs on Hostinger. GitHub stays the place the code is pushed. Nothing in this repository deploys to Render.
+GitHub remains the place the code is pushed. Hostinger deploys this repository only after its GitHub app is allowed to see `Falconwebnz/petitebotanicals`.
 
-After a push to GitHub, deploy that commit from Hostinger’s Git screen (hPanel → Advanced → Git). On the Node.js app (hPanel → Advanced → Node.js):
+The Hostinger app is already installed and currently allowed to see one other repository. Add this one beside it:
 
-- Node.js 18 or newer
-- Application root: this repository
-- Startup file: `server.js` (`npm start` runs `node server.js`)
-- The app listens on `PORT` and `0.0.0.0`. Hostinger sets `PORT`.
-- Copy the names from `.env.example` into the Hostinger environment screen. Set `PUBLIC_URL` to the public `https` address, with no trailing slash.
-- Run NPM Install, then start the app.
+1. Sign in to GitHub as Falconwebnz.
+2. Open https://github.com/settings/installations
+3. Next to Hostinger, click Configure.
+4. Under Repository access, leave Only select repositories selected.
+5. Open Select repositories, tick petitebotanicals, and save.
+6. In Hostinger, refresh the repository list and choose Falconwebnz/petitebotanicals, branch `main`.
 
-An existing Render service can still build on every push to `main` until Auto-Deploy is turned off in the Render dashboard, or the repository is removed from the Render GitHub app. Deleting `render.yaml` does not flip that switch.
+Deploy settings: Node.js 22, package manager npm, entry file `server.js`, no build command, root directory blank. Set `PUBLIC_URL` to `https://petitebotanicals.co.nz`.
+
+The domain is registered at Porkbun. Its address record is still `216.24.57.1`, which is the old host. In Porkbun DNS, replace that A record with the address shown on the Hostinger plan details page, and add the `www` record Hostinger shows.
 
 ## Shop desk
 
-http://localhost:3000/admin
+https://petitebotanicals.co.nz/admin
 
 Dev login, from `.env.example` only:
 
@@ -56,11 +60,11 @@ From the desk you can:
 Checkout already sends the basket to a Stripe Checkout page in NZD. The shop reads the secret key from `STRIPE_SECRET_KEY`, `PETITEBOTANICALS_KEY`, or `SK`. `STRIPE_PUBLISHABLE_KEY` is unused. Do not commit a key, and do not paste one into chat.
 
 1. In the Stripe dashboard, stay in Test mode. Open Developers, then API keys, and copy the secret key. It starts with `sk_test_`.
-2. For a local run, put `PETITEBOTANICALS_KEY` or `STRIPE_SECRET_KEY` in `.env`. On Hostinger, add the same name in the Node.js environment screen, and set `PUBLIC_URL` to the public site address. Restart the app after saving the environment.
+2. For a local run, put `PETITEBOTANICALS_KEY` or `STRIPE_SECRET_KEY` in `.env`. On Hostinger, add the same name in the Node.js environment screen, and set `PUBLIC_URL` to `https://petitebotanicals.co.nz`. Restart the app after saving the environment.
 3. On the live site, add an in-stock product to the basket, enter a name, an email, and a mobile number, and continue to Stripe. Pay with the test card `4242 4242 4242 4242`, any future expiry, and any CVC. Do not use a real card while the key starts with `sk_test_`.
 4. A finished payment returns to `/checkout/success`. Cancelling returns to `/checkout/cancel` and keeps the basket.
 
-The success page marks the order paid. Stripe can also call `POST /stripe/webhook` for `checkout.session.completed`, so the order is still marked paid if the customer closes the tab. In Stripe, add that endpoint for `https://YOUR-SITE/stripe/webhook`, then set `STRIPE_WEBHOOK_SECRET` to the signing secret (`whsec_...`) and restart the app. Test mode and live mode each have their own signing secret.
+The success page marks the order paid. Stripe can also call `POST /stripe/webhook` for `checkout.session.completed`, so the order is still marked paid if the customer closes the tab. In Stripe, add that endpoint for `https://petitebotanicals.co.nz/stripe/webhook`, then set `STRIPE_WEBHOOK_SECRET` to the signing secret (`whsec_...`) and restart the app. Test mode and live mode each have their own signing secret.
 
 After a test payment and the webhook both succeed, replace `STRIPE_SECRET_KEY` with the live secret (`sk_live_`) and replace `STRIPE_WEBHOOK_SECRET` with the live endpoint’s signing secret. The checkout page then stops describing the payment as a test. A refund in the Stripe dashboard does not put stock back; adjust that product in the desk.
 
@@ -68,7 +72,7 @@ Checkout asks for a name, an email, and a mobile number before payment. The padl
 
 ## Orders and correspondence
 
-http://localhost:3000/admin/orders
+https://petitebotanicals.co.nz/admin/orders
 
 The desk keeps every order: who bought it, how to reach them, and the items and prices at the time they paid. Customers are grouped at `/admin/customers`. An unfinished checkout can be opened again from a basket reminder.
 
