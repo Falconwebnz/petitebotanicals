@@ -640,6 +640,8 @@ a:hover { color: var(--terracotta); }
   overflow: hidden;
 }
 
+.hero picture { display: contents; }
+
 .hero-photo {
   position: absolute;
   inset: 0;

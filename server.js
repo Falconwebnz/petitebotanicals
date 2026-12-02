@@ -49,7 +49,7 @@ app.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb'
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 app.use(express.static(path.join(__dirname, 'public'), {
   etag: true,
-  maxAge: 10 * 60 * 1000,
+  maxAge: 7 * 24 * 60 * 60 * 1000,
 }));
 app.use((req, res, next) => {
   res.set('Cache-Control', 'no-store');
@@ -1167,7 +1167,16 @@ app.get('/', (req, res) => {
     return (ai < 0 ? HOME_COLLECTION_ORDER.length : ai) - (bi < 0 ? HOME_COLLECTION_ORDER.length : bi);
   });
   const testimonials = allTestimonials().filter((row) => Number(row.published));
-  res.render('home', { title: 'Home', settings, featured, cats, testimonials });
+  const hero = liveImage(settings.hero_image) || '/images/brand/meadow.jpg';
+  res.render('home', {
+    title: 'Home',
+    settings,
+    featured,
+    cats,
+    testimonials,
+    hero,
+    preloadImage: hero === '/images/brand/meadow.jpg' ? '/images/brand/meadow.webp' : hero,
+  });
 });
 
 app.get('/shop', (req, res) => {
@@ -1255,10 +1264,31 @@ app.get('/search', (req, res) => {
 });
 
 app.get('/robots.txt', (req, res) => {
+  const origin = req.protocol + '://' + req.get('host');
   res.type('text/plain').send(
     'User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /cart\nDisallow: /checkout\nDisallow: /order\nDisallow: /search\n\nSitemap: ' +
-      req.protocol + '://' + req.get('host') + '/sitemap.xml\n'
+      origin + '/sitemap.xml\n'
   );
+});
+
+app.get('/llms.txt', (req, res) => {
+  const origin = req.protocol + '://' + req.get('host');
+  res.type('text/plain').send([
+    '# Petite Botanicals',
+    '',
+    'Petite Botanicals is a small-batch shop in Rangiora, Canterbury, New Zealand.',
+    'It makes botanical perfume oils, balms, and mists with no synthetic fragrance.',
+    'Orders are click and collect from a lockbox in Rangiora. Nothing is posted.',
+    '',
+    'Shop: ' + origin + '/shop',
+    'About: ' + origin + '/about',
+    'Click and collect: ' + origin + '/pickup',
+    'Contact: ' + origin + '/contact',
+    'Standards: ' + origin + '/standards',
+    'FAQs: ' + origin + '/faq',
+    'Glossary: ' + origin + '/glossary',
+    '',
+  ].join('\n'));
 });
 
 app.get('/sitemap.xml', (req, res) => {
