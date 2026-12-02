@@ -16,7 +16,7 @@ const correspondence = require('./lib/correspondence');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
-const publicUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '';
+const publicUrl = process.env.PUBLIC_URL || '';
 
 app.set('trust proxy', 1);
 app.set('view engine', 'ejs');
@@ -306,7 +306,7 @@ function stockProblems(cart) {
 function shopOrigin(req) {
   if (publicUrl) return String(publicUrl).replace(/\/$/, '');
   if (req) return req.protocol + '://' + req.get('host');
-  return 'https://petitebotanicals.onrender.com';
+  return '';
 }
 
 function presentItems(order) {
@@ -521,27 +521,13 @@ function stripeFromText(text) {
   return match ? match[0] : '';
 }
 
-function stripeFromFile() {
-  const candidates = ['/etc/secrets/SK', '/etc/secrets/sk', '/etc/secrets/SK.txt', '/etc/secrets/sk.txt'];
-  for (const file of candidates) {
-    try {
-      if (!fs.existsSync(file)) continue;
-      const key = stripeFromText(fs.readFileSync(file, 'utf8'));
-      if (key) return key;
-    } catch (err) {
-      // The secret file is not readable. Try the next location.
-    }
-  }
-  return '';
-}
-
 function stripeSecret() {
   const names = ['STRIPE_SECRET_KEY', 'PETITEBOTANICALS_KEY', 'SK'];
   for (const name of names) {
     const key = stripeFromText(stripeValue(name));
     if (key) return key;
   }
-  return stripeFromFile();
+  return '';
 }
 
 function stripeReady() {
@@ -914,7 +900,7 @@ function checkoutLocals(cart, opts) {
   };
 }
 
-// Render's disk is wiped on every deploy and restart, so uploads live in the database.
+// Product images are stored in the database so a restart keeps them.
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 6 * 1024 * 1024 },
