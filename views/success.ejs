@@ -16,7 +16,7 @@
         <% if (confirmed === 'sent') { %>
           <p>A confirmation is on its way to <%= order.customer_email %>.</p>
         <% } else { %>
-          <p>Stripe sends a payment receipt to <%= order.customer_email %>. We also keep this order, and we can write to you from the studio.</p>
+          <p>Stripe sends a payment receipt to <%= order.customer_email %>. We also keep this order<% if (settings && settings.contact_email) { %>, and you can write to us at <a href="mailto:<%= settings.contact_email %>"><%= settings.contact_email %></a><% } %>.</p>
         <% } %>
         <p>The padlock code is the last four digits of the mobile number you gave us<% if (padlock) { %> (<%= padlock %>)<% } %>. We’ll text you when it is in the lockbox, and where to collect it.</p>
         <% if (order.receipt_token) { %>

@@ -28,6 +28,7 @@
         <% } else { %>
           <h2>Send a Note</h2>
           <p>Tell us what you need. To place an order, please use the shop. We’ll reply as soon as we can, and we won’t add you to a mailing list.</p>
+          <p>Or write to <a href="mailto:<%= inbox %>"><%= inbox %></a>.</p>
           <% if (limited) { %>
             <div class="notice" role="alert">
               <strong>That’s a few notes close together.</strong>
