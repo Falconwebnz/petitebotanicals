@@ -167,17 +167,28 @@ function categorySavedFlash(name, hidden, comingSoon) {
   return name + ' is on the website.';
 }
 
+let settingsSnapshot = { revision: -1, value: null };
+let categorySnapshot = { revision: -1, value: null };
+
 function settingsMap() {
-  const rows = db.all('SELECT name, value FROM settings');
-  const out = {};
-  rows.forEach((row) => {
-    out[row.name] = row.value;
-  });
-  return out;
+  if (settingsSnapshot.revision !== db.revision()) {
+    const out = {};
+    db.all('SELECT name, value FROM settings').forEach((row) => {
+      out[row.name] = row.value;
+    });
+    settingsSnapshot = { revision: db.revision(), value: out };
+  }
+  return Object.assign({}, settingsSnapshot.value);
 }
 
 function categories() {
-  return db.all('SELECT * FROM categories ORDER BY sort_order, id');
+  if (categorySnapshot.revision !== db.revision()) {
+    categorySnapshot = {
+      revision: db.revision(),
+      value: db.all('SELECT * FROM categories ORDER BY sort_order, id'),
+    };
+  }
+  return categorySnapshot.value.map((row) => Object.assign({}, row));
 }
 
 function ensureCollectionLanguage() {
@@ -571,31 +582,33 @@ function deliveryCopy() {
 }
 
 function ensurePageCopy() {
+  let settings = settingsMap();
   let changed = false;
   Object.keys(PAGE_COPY).forEach((name) => {
-    const existing = db.get('SELECT name FROM settings WHERE name = ?', [name]);
-    if (existing) return;
-    const fallback = PAGE_COPY[name];
-    db.run('INSERT INTO settings (name, value) VALUES (?, ?)', [name, fallback]);
+    if (Object.prototype.hasOwnProperty.call(settings, name)) return;
+    db.run('INSERT INTO settings (name, value) VALUES (?, ?)', [name, PAGE_COPY[name]]);
     changed = true;
   });
-  const returns = db.get('SELECT value FROM settings WHERE name = ?', ['returns_body']);
+  if (changed) settings = settingsMap();
+  const returns = settings.returns_body;
   const oldReturnLine =
     'Write to us at {{email}} with your name, the order details, and whether this is a fault or a change of mind.';
-  if (returns && String(returns.value).includes(oldReturnLine)) {
+  if (returns && String(returns).includes(oldReturnLine)) {
     db.run('UPDATE settings SET value = ? WHERE name = ?', [
-      String(returns.value).replace(oldReturnLine, 'Tell us your name, the order details, and whether this is a fault or a change of mind. Write to us at {{email}}.'),
+      String(returns).replace(oldReturnLine, 'Tell us your name, the order details, and whether this is a fault or a change of mind. Write to us at {{email}}.'),
       'returns_body',
     ]);
     changed = true;
   }
-  const contact = db.get('SELECT value FROM settings WHERE name = ?', ['contact_email']);
-  if (contact && !String(contact.value || '').trim()) {
+  if (Object.prototype.hasOwnProperty.call(settings, 'contact_email') && !String(settings.contact_email || '').trim()) {
     db.run('UPDATE settings SET value = ? WHERE name = ?', [PAGE_COPY.contact_email, 'contact_email']);
     changed = true;
   }
-  if (changed) db.save();
-  return settingsMap();
+  if (changed) {
+    db.save();
+    return settingsMap();
+  }
+  return settings;
 }
 
 function savePageFields(names, body) {
@@ -1147,13 +1160,16 @@ app.get('/', (req, res) => {
      FROM products p JOIN categories c ON c.id = p.category_id
      WHERE p.featured = 1 AND p.launched = 1 ORDER BY c.sort_order, p.id`
   ), settings);
+  const launchedCounts = {};
+  db.all('SELECT category_id, COUNT(*) AS n FROM products WHERE launched = 1 GROUP BY category_id').forEach((row) => {
+    launchedCounts[row.category_id] = Number(row.n) || 0;
+  });
   const cats = publicCategories(settings).map((cat) => {
-    const count = db.get('SELECT COUNT(*) AS n FROM products WHERE category_id = ? AND launched = 1', [cat.id]);
     const video = COLLECTION_VIDEOS[cat.slug] || '';
     const comingSoon = isComingSoon(cat, settings);
     const customLine = String(settings['home_line_' + cat.slug] || '').trim();
     return Object.assign({}, cat, {
-      count: count.n,
+      count: launchedCounts[cat.id] || 0,
       video,
       videoType: video.endsWith('.mov') ? 'video/quicktime' : 'video/mp4',
       line: comingSoon ? 'Coming soon.' : (customLine || HOME_COLLECTION_LINES[cat.slug] || ''),
@@ -2662,24 +2678,26 @@ function readTestimonial(body) {
   };
 }
 
-function productLines(text) {
-  const hidden = hiddenCategoryIds();
-  const catalog = db.all('SELECT id, name, slug, launched, category_id FROM products');
+function productLines(text, catalog, hidden) {
+  const list = catalog || db.all('SELECT id, name, slug, launched, category_id FROM products');
+  const hiddenIds = hidden || hiddenCategoryIds();
   const names = String(text || '').split(',').map((part) => part.trim()).filter(Boolean);
   return names.map((name) => {
     const key = name.toLowerCase();
-    const match = catalog.find((product) => {
+    const match = list.find((product) => {
       return shopName(product.name).toLowerCase() === key || String(product.name).toLowerCase() === key;
     });
-    const onShop = match && Number(match.launched) === 1 && !hidden.has(Number(match.category_id));
+    const onShop = match && Number(match.launched) === 1 && !hiddenIds.has(Number(match.category_id));
     return { name, href: onShop ? '/product/' + match.slug : '' };
   });
 }
 
 function allTestimonials() {
+  const hidden = hiddenCategoryIds();
+  const catalog = db.all('SELECT id, name, slug, launched, category_id FROM products');
   const rows = db.all('SELECT * FROM testimonials ORDER BY sort_order, id');
   rows.forEach((row) => {
-    row.productLines = productLines(row.products);
+    row.productLines = productLines(row.products, catalog, hidden);
   });
   return rows;
 }
