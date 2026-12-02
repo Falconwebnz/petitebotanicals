@@ -1,40 +1,179 @@
 <!doctype html>
-<html lang="en">
+<%
+  const siteOrigin = (typeof origin === 'string' && origin) ? origin.replace(/\/$/, '') : '';
+  const brand = 'Petite Botanicals';
+  const here = typeof path === 'string' ? path : '/';
+  const fallbackDescription = 'Small-batch botanical perfume oils, balms and mists made in Rangiora, Canterbury. No synthetic fragrance. Click and collect from the lockbox.';
+  const pageDescriptions = {
+    '/': fallbackDescription,
+    '/shop': 'Shop botanical perfume oils, balms, magnesium mists and room mists from Petite Botanicals in Rangiora. Small batches, no synthetic fragrance.',
+    '/about': 'The story of Petite Botanicals, a small natural perfume and skincare studio in Rangiora, Canterbury, New Zealand.',
+    '/standards': 'How Petite Botanicals makes small batches: premium botanical ingredients, no synthetic fragrance, and care for skin.',
+    '/pickup': 'Click and collect Petite Botanicals orders from the lockbox in Rangiora. Order online and we text you when it is ready.',
+    '/contact': 'Write to Petite Botanicals in Rangiora about an order, a scent, or click and collect.',
+    '/faq': 'Answers about Petite Botanicals products, how to use them, and collecting an order in Rangiora.',
+    '/glossary': 'A plain-language glossary of the botanical ingredients used by Petite Botanicals.',
+    '/terms': 'Terms of use for shopping with Petite Botanicals and collecting orders in Rangiora.',
+    '/privacy': 'How Petite Botanicals handles your name, email and order details when you shop.',
+    '/returns': 'The Petite Botanicals returns policy for click and collect orders.'
+  };
+  function cleanText(value, max) {
+    const text = String(value || '').replace(/\s+/g, ' ').trim();
+    if (text.length <= max) return text;
+    const cut = text.slice(0, max - 1);
+    const space = cut.lastIndexOf(' ');
+    return (space > 80 ? cut.slice(0, space) : cut).replace(/[.,;:\s]+$/, '') + '…';
+  }
+  function absoluteUrl(value) {
+    const url = String(value || '');
+    if (!url || !siteOrigin) return '';
+    if (/^https?:\/\//i.test(url)) return url;
+    return siteOrigin + (url.charAt(0) === '/' ? url : '/' + url);
+  }
+  const genericDescription = !description
+    || description === 'Petite Botanicals.'
+    || String(description).indexOf('Petite Botanicals. Small-batch') === 0;
+  let summary = genericDescription ? (pageDescriptions[here] || fallbackDescription) : description;
+  if (here.indexOf('/category/') === 0 && typeof category !== 'undefined' && category && category.intro) {
+    summary = category.intro;
+  }
+  summary = cleanText(summary, 160);
+  const documentTitle = here === '/'
+    ? 'Botanical perfume, balms and mists in Rangiora | Petite Botanicals'
+    : ((title ? title + ' | ' : '') + brand);
+  const privatePage = here === '/cart'
+    || here === '/checkout'
+    || here === '/search'
+    || here === '/success'
+    || here === '/cancel'
+    || here.indexOf('/admin') === 0
+    || here.indexOf('/order') === 0
+    || here.indexOf('/receipt') === 0
+    || (typeof status !== 'undefined' && Number(status) >= 400);
+  const robots = privatePage
+    ? 'noindex, nofollow'
+    : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+  let shareImage = '/images/brand/meadow.jpg';
+  let shareAlt = 'Red-haired woman in a white-flower meadow, Petite Botanicals';
+  let shareType = 'image/jpeg';
+  let shareWidth = 1920;
+  let shareHeight = 1080;
+  const onProduct = typeof product !== 'undefined' && product && product.slug;
+  if (onProduct && typeof liveImage === 'function' && liveImage(product.image)) {
+    shareImage = liveImage(product.image);
+    shareAlt = (typeof shopName === 'function' ? shopName(product.name) : product.name) + ' by Petite Botanicals';
+  } else if (here.indexOf('/category/') === 0 && typeof category !== 'undefined' && category) {
+    if (category.slug === 'balms') {
+      shareImage = '/images/brand/balms-banner.jpg';
+      shareAlt = 'Gloved hands filling a jar of Petite Botanicals balm';
+    } else if (category.slug === 'mist-sprays') {
+      shareImage = '/images/brand/mist-banner.jpg';
+      shareAlt = 'A woman among green leaves, Petite Botanicals mists';
+    } else if (typeof liveImage === 'function' && liveImage(category.hero_image) && liveImage(category.hero_image) !== shareImage) {
+      shareImage = liveImage(category.hero_image);
+      shareAlt = category.name + ' by Petite Botanicals';
+    }
+  }
+  if (shareImage !== '/images/brand/meadow.jpg') {
+    shareWidth = 0;
+    shareHeight = 0;
+    if (/\.png($|\?)/i.test(shareImage)) shareType = 'image/png';
+    else if (/\.webp($|\?)/i.test(shareImage)) shareType = 'image/webp';
+    else if (/\.gif($|\?)/i.test(shareImage)) shareType = 'image/gif';
+    else shareType = 'image/jpeg';
+  }
+  const shareUrl = absoluteUrl(shareImage);
+  const pageType = onProduct ? 'product' : 'website';
+  const canonicalUrl = typeof canonical === 'string' ? canonical : (siteOrigin + here);
+%>
+<html lang="en-NZ">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title><%= title %> · Petite Botanicals</title>
-  <meta name="description" content="<%= description %>">
-  <link rel="canonical" href="<%= canonical %>">
-  <meta property="og:type" content="website">
+  <title><%= documentTitle %></title>
+  <meta name="description" content="<%= summary %>">
+  <meta name="robots" content="<%= robots %>">
+  <meta name="author" content="Petite Botanicals">
+  <meta name="application-name" content="Petite Botanicals">
+  <meta name="apple-mobile-web-app-title" content="Petite Botanicals">
+  <meta name="theme-color" content="#25382D">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="canonical" href="<%= canonicalUrl %>">
+  <% if (!privatePage && canonicalUrl) { %>
+  <link rel="alternate" hreflang="en-NZ" href="<%= canonicalUrl %>">
+  <link rel="alternate" hreflang="x-default" href="<%= canonicalUrl %>">
+  <% } %>
+  <meta property="og:locale" content="en_NZ">
+  <meta property="og:type" content="<%= pageType %>">
   <meta property="og:site_name" content="Petite Botanicals">
-  <meta property="og:title" content="<%= title %> · Petite Botanicals">
-  <meta property="og:description" content="<%= description %>">
-  <meta property="og:url" content="<%= canonical %>">
-  <% const siteOrigin = (typeof origin === 'string' && origin) ? origin : ''; %>
-  <% if (siteOrigin) { %>
-  <meta property="og:image" content="<%= siteOrigin %>/images/brand/meadow.jpg">
+  <meta property="og:title" content="<%= documentTitle %>">
+  <meta property="og:description" content="<%= summary %>">
+  <meta property="og:url" content="<%= canonicalUrl %>">
+  <% if (shareUrl) { %>
+  <meta property="og:image" content="<%= shareUrl %>">
+  <% if (canonicalUrl.indexOf('https://') === 0) { %><meta property="og:image:secure_url" content="<%= shareUrl %>"><% } %>
+  <meta property="og:image:type" content="<%= shareType %>">
+  <meta property="og:image:alt" content="<%= shareAlt %>">
+  <% if (shareWidth && shareHeight) { %>
+  <meta property="og:image:width" content="<%= shareWidth %>">
+  <meta property="og:image:height" content="<%= shareHeight %>">
+  <% } %>
+  <% } %>
+  <% if (onProduct) { %>
+  <meta property="product:brand" content="Petite Botanicals">
+  <meta property="product:price:amount" content="<%= (Number(product.price_cents) / 100).toFixed(2) %>">
+  <meta property="product:price:currency" content="NZD">
+  <meta property="product:availability" content="<%= product.in_stock ? 'in stock' : 'out of stock' %>">
+  <meta property="product:retailer_item_id" content="<%= product.slug %>">
+  <% if (product.category_name) { %><meta property="product:category" content="<%= product.category_name %>"><% } %>
   <% } %>
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="<%= documentTitle %>">
+  <meta name="twitter:description" content="<%= summary %>">
+  <% if (shareUrl) { %>
+  <meta name="twitter:image" content="<%= shareUrl %>">
+  <meta name="twitter:image:alt" content="<%= shareAlt %>">
+  <% } %>
   <% if (typeof preloadImage !== 'undefined' && preloadImage) { %>
   <link rel="preload" as="image" href="<%= preloadImage %>" fetchpriority="high"<% if (String(preloadImage).endsWith('.webp')) { %> type="image/webp"<% } %>>
   <% } %>
-  <% if (siteOrigin && typeof jsonLd === 'function') { %>
+  <% if (siteOrigin && typeof jsonLd === 'function' && !privatePage) { %>
   <script type="application/ld+json"><%- jsonLd({
     '@context': 'https://schema.org',
-    '@type': 'Store',
-    name: 'Petite Botanicals',
-    description: description,
-    url: siteOrigin + '/',
-    image: siteOrigin + '/images/brand/logo.png',
-    email: (settings && settings.contact_email) || 'petitebotanicalsnz@gmail.com',
-    address: {
-      '@type': 'PostalAddress',
-      addressLocality: 'Rangiora',
-      addressRegion: 'Canterbury',
-      addressCountry: 'NZ'
-    },
-    areaServed: 'Rangiora, New Zealand'
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        '@id': siteOrigin + '/#website',
+        name: brand,
+        url: siteOrigin + '/',
+        description: fallbackDescription,
+        inLanguage: 'en-NZ',
+        publisher: { '@id': siteOrigin + '/#store' }
+      },
+      {
+        '@type': 'Store',
+        '@id': siteOrigin + '/#store',
+        name: brand,
+        description: fallbackDescription,
+        url: siteOrigin + '/',
+        image: siteOrigin + '/images/brand/meadow.jpg',
+        logo: siteOrigin + '/images/brand/logo.png',
+        email: (settings && settings.contact_email) || 'petitebotanicalsnz@gmail.com',
+        currenciesAccepted: 'NZD',
+        address: {
+          '@type': 'PostalAddress',
+          addressLocality: 'Rangiora',
+          addressRegion: 'Canterbury',
+          addressCountry: 'NZ'
+        },
+        areaServed: {
+          '@type': 'City',
+          name: 'Rangiora',
+          containedInPlace: 'Canterbury, New Zealand'
+        }
+      }
+    ]
   }) %></script>
   <% } %>
   <link rel="icon" href="/images/brand/favicon.ico" sizes="48x48">
@@ -43,10 +182,11 @@
   <link rel="apple-touch-icon" href="/images/brand/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/vendor/css/theme.css">
   <link rel="stylesheet" href="/vendor/slick/slick.css">
   <link rel="stylesheet" href="/vendor/slick/slick-theme.css">
   <link rel="stylesheet" href="/css/still-room.css?v=29">
 </head>
-<body class="<%= path === '/' ? 'has-hero-header' : '' %>">
+<body class="<%= here === '/' ? 'has-hero-header' : '' %>">
