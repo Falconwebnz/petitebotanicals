@@ -125,11 +125,26 @@
   }
 
   function startCollectionVideos() {
-    var videos = document.querySelectorAll('.drawer-video');
-    for (var i = 0; i < videos.length; i++) {
-      var play = videos[i].play();
-      if (play && play.catch) play.catch(function () {});
+    var videos = document.querySelectorAll('video.drawer-video');
+    if (!videos.length || calmMotion()) return;
+    function play(video) {
+      video.preload = 'auto';
+      var pending = video.play();
+      if (pending && pending.catch) pending.catch(function () {});
     }
+    if (!('IntersectionObserver' in window)) {
+      play(videos[0]);
+      return;
+    }
+    var watcher = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) play(entry.target);
+        else entry.target.pause();
+      });
+    }, { rootMargin: '120px' });
+    Array.prototype.forEach.call(videos, function (video) {
+      watcher.observe(video);
+    });
   }
 
   function shrinkImage(file) {

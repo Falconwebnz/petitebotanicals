@@ -949,6 +949,8 @@ code, kbd {
   border-radius: 10%;
 }
 
+.batch-visual picture { display: contents; }
+
 .batch-visual img {
   width: 100%;
   height: 100%;
@@ -1337,6 +1339,7 @@ code, kbd {
   padding: 1.6rem;
   border-radius: 10%;
 }
+.figure-frame picture { display: contents; }
 .figure-frame img { width: 100%; height: 100%; object-fit: contain; }
 .card-block {
   border-top: 1px solid var(--line);
