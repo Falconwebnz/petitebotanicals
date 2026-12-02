@@ -68,7 +68,7 @@
           </div>
           <button class="btn-still" type="submit" <%= stripeReady ? '' : 'disabled' %>>Pay now</button>
         </form>
-        <p class="fine">Prices are in New Zealand dollars. We do not store your card number.<% if (stripeReady) { %> Stripe emails a payment receipt, and we keep the order so we can write to you about collection.<% } %></p>
+        <p class="fine">Prices are in New Zealand dollars. We do not store your card number.<% if (stripeReady) { %> Stripe emails a payment receipt, and we keep the order so we can write to you about collection.<% } %><% if (settings && settings.contact_email) { %> Questions about an order: <a href="mailto:<%= settings.contact_email %>"><%= settings.contact_email %></a>.<% } %></p>
         <%- include('partials/policy-links') %>
         <script>
           (function () {

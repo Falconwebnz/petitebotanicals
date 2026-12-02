@@ -600,10 +600,20 @@ function ensurePageCopy() {
     ]);
     changed = true;
   }
-  if (Object.prototype.hasOwnProperty.call(settings, 'contact_email') && !String(settings.contact_email || '').trim()) {
-    db.run('UPDATE settings SET value = ? WHERE name = ?', [PAGE_COPY.contact_email, 'contact_email']);
+  const previousInbox = 'petitebotanicalsnz@gmail.com';
+  Object.keys(settings).forEach((name) => {
+    const value = String(settings[name] == null ? '' : settings[name]);
+    if (name === 'contact_email') {
+      const current = value.trim().toLowerCase();
+      if (current && current !== previousInbox) return;
+      db.run('UPDATE settings SET value = ? WHERE name = ?', [PAGE_COPY.contact_email, name]);
+      changed = true;
+      return;
+    }
+    if (!value.includes(previousInbox)) return;
+    db.run('UPDATE settings SET value = ? WHERE name = ?', [value.split(previousInbox).join(PAGE_COPY.contact_email), name]);
     changed = true;
-  }
+  });
   if (changed) {
     db.save();
     return settingsMap();
@@ -2849,6 +2859,7 @@ db.init()
     ensureFaqs();
     ensureLocalCollection();
     ensureComingSoon();
+    ensurePageCopy();
     ensureCopyPolish();
     app.listen(PORT, '0.0.0.0', () => {
       const pruneTimer = setInterval(function pruneSessions() {

@@ -79,7 +79,7 @@ The desk keeps every order: who bought it, how to reach them, and the items and 
 When a payment completes:
 
 - Stripe emails the customer its payment receipt. Checkout sends `receipt_email`, so this does not need separate mail settings.
-- The studio inbox (`contact_email`, otherwise petitebotanicalsnz@gmail.com) receives the customer and the basket. Reply goes to the customer. The first notice may ask the inbox to confirm the mail handoff, the same way the contact form does.
+- The studio inbox (`contact_email`, otherwise hello@petitebotanicals.co.nz) receives the customer and the basket. Reply goes to the customer. The first notice may ask the inbox to confirm the mail handoff, the same way the contact form does.
 - The confirmation letter is stored on the order. With `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, and `MAIL_FROM` set, or with `RESEND_API_KEY` and `MAIL_FROM`, that letter is sent as well. Until then, open it from the order in your own email.
 
 On an order you can correct the customer’s details, mark it making, ready to collect, or collected, copy the lockbox text, and keep every letter you send. The customer’s copy of a paid order is at `/order/` plus its receipt token. That link is unlisted.
