@@ -6,6 +6,37 @@
   <title><%= title %> · Petite Botanicals</title>
   <meta name="description" content="<%= description %>">
   <link rel="canonical" href="<%= canonical %>">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Petite Botanicals">
+  <meta property="og:title" content="<%= title %> · Petite Botanicals">
+  <meta property="og:description" content="<%= description %>">
+  <meta property="og:url" content="<%= canonical %>">
+  <% const siteOrigin = (typeof origin === 'string' && origin) ? origin : ''; %>
+  <% if (siteOrigin) { %>
+  <meta property="og:image" content="<%= siteOrigin %>/images/brand/meadow.jpg">
+  <% } %>
+  <meta name="twitter:card" content="summary_large_image">
+  <% if (typeof preloadImage !== 'undefined' && preloadImage) { %>
+  <link rel="preload" as="image" href="<%= preloadImage %>" fetchpriority="high"<% if (String(preloadImage).endsWith('.webp')) { %> type="image/webp"<% } %>>
+  <% } %>
+  <% if (siteOrigin && typeof jsonLd === 'function') { %>
+  <script type="application/ld+json"><%- jsonLd({
+    '@context': 'https://schema.org',
+    '@type': 'Store',
+    name: 'Petite Botanicals',
+    description: description,
+    url: siteOrigin + '/',
+    image: siteOrigin + '/images/brand/logo.png',
+    email: (settings && settings.contact_email) || 'petitebotanicalsnz@gmail.com',
+    address: {
+      '@type': 'PostalAddress',
+      addressLocality: 'Rangiora',
+      addressRegion: 'Canterbury',
+      addressCountry: 'NZ'
+    },
+    areaServed: 'Rangiora, New Zealand'
+  }) %></script>
+  <% } %>
   <link rel="icon" href="/images/brand/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/png" href="/images/brand/favicon-48.png" sizes="48x48">
   <link rel="icon" type="image/png" href="/images/brand/favicon-32.png" sizes="32x32">
@@ -16,6 +47,6 @@
   <link rel="stylesheet" href="/vendor/css/theme.css">
   <link rel="stylesheet" href="/vendor/slick/slick.css">
   <link rel="stylesheet" href="/vendor/slick/slick-theme.css">
-  <link rel="stylesheet" href="/css/still-room.css?v=28">
+  <link rel="stylesheet" href="/css/still-room.css?v=29">
 </head>
 <body class="<%= path === '/' ? 'has-hero-header' : '' %>">
