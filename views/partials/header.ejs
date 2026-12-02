@@ -35,7 +35,6 @@
       <a class="<%= path === '/standards' ? 'active' : '' %>" href="/standards">Our Standards</a>
       <a class="<%= path === '/pickup' ? 'active' : '' %>" href="/pickup">Click &amp; Collect</a>
       <a class="<%= path === '/contact' ? 'active' : '' %>" href="/contact">Contact us</a>
-      <a class="<%= path === '/cart' ? 'active' : '' %>" href="/cart">Basket</a>
     </nav>
     <div class="header-tools">
       <form class="search-form" action="/search" method="get">
@@ -60,7 +59,6 @@
     <form action="/search" method="get" class="mb-3">
       <input name="q" type="search" placeholder="Products and ingredients" aria-label="Search" value="<%= typeof q !== 'undefined' ? q : '' %>">
     </form>
-    <a href="/cart">Basket<% if (cartCount) { %> (<%= cartCount %>)<% } %></a>
     <% categories.forEach(function (cat) { %>
       <a href="/category/<%= cat.slug %>"><%= cat.name %><% if (isComingSoon(cat)) { %> <span class="soon-tag">Coming soon</span><% } %></a>
     <% }) %>
