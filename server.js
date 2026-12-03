@@ -1497,6 +1497,7 @@ function renderContact(res, extras) {
         topics: CONTACT_TOPICS,
         sent: false,
         testimonialSent: false,
+        copySent: false,
         sendFailed: false,
         limited: false,
         note: blankNote(),
@@ -1508,40 +1509,48 @@ function renderContact(res, extras) {
   );
 }
 
+function contactThanks(testimonial, copy) {
+  const base = testimonial ? '/contact?sent=1&note=testimonial' : '/contact?sent=1';
+  return copy ? base + '&copy=1' : base;
+}
+
+function wantsJson(req) {
+  return String(req.get('Accept') || '').includes('application/json');
+}
+
 async function deliverContact(note, inbox, origin) {
-  const response = await fetch('https://formsubmit.co/ajax/' + inbox, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      Origin: origin,
-      Referer: origin + '/contact',
-    },
-    body: JSON.stringify({
-      name: note.name,
-      email: note.email,
-      _replyto: note.email,
-      _subject: 'Petite Botanicals — ' + note.topic,
-      _template: 'table',
-      _captcha: 'false',
-      topic: note.topic,
-      message: note.message,
-    }),
-    signal: AbortSignal.timeout(12000),
+  const lines = [
+    note.name + ' wrote from the contact page.',
+    'Reply to: ' + note.email,
+    'About: ' + note.topic,
+  ];
+  if (note.showTown && note.town) lines.push('Town: ' + note.town);
+  lines.push('', note.message);
+  return correspondence.deliverEnquiry({
+    note,
+    inbox,
+    origin,
+    studioLetter: { subject: 'Petite Botanicals — ' + note.topic, text: lines.join('\n') },
   });
-  const data = await response.json().catch(() => ({}));
-  const message = String(data.message || '');
-  return data.success === true || String(data.success) === 'true' || /activat/i.test(message);
 }
 
 app.get('/contact', (req, res) => {
-  renderContact(res, { sent: req.query.sent === '1', testimonialSent: req.query.note === 'testimonial' });
+  renderContact(res, {
+    sent: req.query.sent === '1',
+    testimonialSent: req.query.note === 'testimonial',
+    copySent: req.query.copy === '1',
+  });
 });
 
 app.post('/contact', async (req, res) => {
   const note = readContact(req.body || {});
   const inbox = contactInbox();
-  if (note.honey) return res.redirect('/contact?sent=1');
+  const json = wantsJson(req);
+  if (note.honey) {
+    const next = '/contact?sent=1';
+    if (json) return res.json({ ok: true, next });
+    return res.redirect(next);
+  }
   if (Object.keys(note.errors).length) return renderContact(res, { note, errors: note.errors });
   if (tooManyNotes(req.ip)) {
     return renderContact(res, { note, limited: true, mailto: contactMailto(note, inbox) });
@@ -1549,13 +1558,21 @@ app.post('/contact', async (req, res) => {
   rememberNote(req.ip);
   const testimonial = note.topic === TESTIMONIAL_TOPIC;
   if (testimonial) saveTestimonialDraft(note);
-  const thanks = testimonial ? '/contact?sent=1&note=testimonial' : '/contact?sent=1';
   try {
-    if (await deliverContact(note, inbox, req.protocol + '://' + req.get('host'))) return res.redirect(thanks);
+    const result = await deliverContact(note, inbox, req.protocol + '://' + req.get('host'));
+    if (result && result.ok) {
+      const next = contactThanks(testimonial, result.copy);
+      if (json) return res.json({ ok: true, next });
+      return res.redirect(next);
+    }
   } catch (err) {
     /* The mail handoff failed. The page offers the same note in the visitor's email app. */
   }
-  if (testimonial) return res.redirect(thanks);
+  if (testimonial) {
+    const next = contactThanks(true, false);
+    if (json) return res.json({ ok: true, next });
+    return res.redirect(next);
+  }
   renderContact(res, { note, sendFailed: true, mailto: contactMailto(note, inbox) });
 });
 
