@@ -44,7 +44,7 @@
       <% cats.forEach(function (cat, i) { %>
         <a class="drawer drawer-<%= (i % 4) + 1 %><%= (cat.video || cat.still) ? ' drawer-motion' : '' %>" href="/category/<%= cat.slug %>">
           <% if (cat.video) { %>
-            <video class="drawer-video" autoplay muted loop playsinline preload="metadata" aria-hidden="true" tabindex="-1">
+            <video class="drawer-video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1">
               <source src="<%= cat.video %>" type="<%= cat.videoType %>">
             </video>
             <span class="drawer-scrim" aria-hidden="true"></span>

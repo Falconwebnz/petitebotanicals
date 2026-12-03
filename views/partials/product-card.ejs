@@ -1,8 +1,12 @@
 <% var cardImage = liveImage(product.image); %>
+<% var cardWebp = cardImage && typeof webpTwin === 'function' ? webpTwin(cardImage) : ''; %>
 <article class="batch-card">
   <a class="batch-visual" href="/product/<%= product.slug %>">
     <% if (cardImage) { %>
-      <img src="<%= cardImage %>" alt="<%= shopName(product.name) %>" oncontextmenu="return false;">
+      <picture>
+        <% if (cardWebp) { %><source srcset="<%= cardWebp %>" type="image/webp"><% } %>
+        <img src="<%= cardImage %>" alt="<%= shopName(product.name) %>" decoding="async" oncontextmenu="return false;">
+      </picture>
     <% } else { %>
       <div class="plate">
         <span><%= product.category_name %></span>

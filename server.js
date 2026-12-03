@@ -2,6 +2,7 @@ require('dotenv').config();
 
 const fs = require('fs');
 const path = require('path');
+const compression = require('compression');
 const express = require('express');
 const session = require('express-session');
 const multer = require('multer');
@@ -21,6 +22,7 @@ const publicUrl = process.env.PUBLIC_URL || '';
 app.set('trust proxy', 1);
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
+app.use(compression());
 
 // Registered before the form parser so the raw body is still available for the signature.
 app.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }), async (req, res) => {
@@ -952,6 +954,13 @@ function liveImage(src) {
   return fs.existsSync(path.join(UPLOADS_DIR, path.basename(value))) ? value : '';
 }
 
+function webpTwin(src) {
+  const value = String(src || '');
+  if (!/^\/images\/.+\.(png|jpe?g)$/i.test(value)) return '';
+  const twin = value.replace(/\.(png|jpe?g)$/i, '.webp');
+  return fs.existsSync(path.join(__dirname, 'public', twin)) ? twin : '';
+}
+
 const MENU_SAMPLES = {
   'botanical-perfumes': '/images/mockups/perfume-dropper.jpg',
   balms: '/images/mockups/balm-green.jpg',
@@ -1102,6 +1111,7 @@ app.use((req, res, next) => {
   res.locals.allCategories = categories();
   res.locals.menuImageFor = menuImageFor;
   res.locals.liveImage = liveImage;
+  res.locals.webpTwin = webpTwin;
   res.locals.isHidden = (cat) => isHidden(cat, res.locals.settings);
   res.locals.isComingSoon = (cat) => isComingSoon(cat, res.locals.settings);
   res.locals.nzd = nzd;
@@ -2862,6 +2872,7 @@ app.use((err, req, res, next) => {
   res.locals.flash = res.locals.flash || null;
   res.locals.menuImageFor = res.locals.menuImageFor || function () { return '/images/brand/logo.png'; };
   res.locals.liveImage = res.locals.liveImage || liveImage;
+  res.locals.webpTwin = res.locals.webpTwin || function () { return ''; };
   res.locals.isHidden = res.locals.isHidden || function () { return false; };
   res.locals.isComingSoon = res.locals.isComingSoon || function () { return false; };
   res.locals.shopName = res.locals.shopName || shopName;
@@ -2874,13 +2885,16 @@ app.use((err, req, res, next) => {
 
 db.init()
   .then(() => {
-    ensureCollectionLanguage();
-    ensureProductMockups();
     ensureFaqs();
-    ensureLocalCollection();
     ensureComingSoon();
     ensurePageCopy();
-    ensureCopyPolish();
+    if (!db.maintenanceDone()) {
+      ensureCollectionLanguage();
+      ensureProductMockups();
+      ensureLocalCollection();
+      ensureCopyPolish();
+      db.finishMaintenance();
+    }
     app.listen(PORT, '0.0.0.0', () => {
       const pruneTimer = setInterval(function pruneSessions() {
         const now = Date.now();

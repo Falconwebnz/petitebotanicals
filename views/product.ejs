@@ -20,8 +20,12 @@
   <div class="still-wrap product-layout">
     <div>
       <div class="figure-frame">
-        <% if (liveImage(product.image)) { %>
-          <img src="<%= liveImage(product.image) %>" alt="<%= shopName(product.name) %>" oncontextmenu="return false;">
+        <% const productImage = liveImage(product.image); const productWebp = productImage && typeof webpTwin === 'function' ? webpTwin(productImage) : ''; %>
+        <% if (productImage) { %>
+          <picture>
+            <% if (productWebp) { %><source srcset="<%= productWebp %>" type="image/webp"><% } %>
+            <img src="<%= productImage %>" alt="<%= shopName(product.name) %>" decoding="async" oncontextmenu="return false;">
+          </picture>
         <% } else { %>
           <div class="plate">
             <span><%= product.category_name %></span>
