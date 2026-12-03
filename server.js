@@ -1509,7 +1509,23 @@ function renderContact(res, extras) {
 }
 
 async function deliverContact(note, inbox, origin) {
-  const response = await fetch('https://formsubmit.co/ajax/' + inbox, {
+  const lines = [
+    note.name + ' wrote from the contact page.',
+    'Reply to: ' + note.email,
+    'About: ' + note.topic,
+  ];
+  if (note.showTown && note.town) lines.push('Town: ' + note.town);
+  lines.push('', note.message);
+  if (correspondence.mailConfigured()) {
+    const sent = await correspondence.deliverLetter({
+      to: inbox,
+      letter: { subject: 'Petite Botanicals — ' + note.topic, text: lines.join('\n') },
+      replyTo: note.email,
+      origin,
+    });
+    return sent.status === 'sent';
+  }
+  const response = await fetch('https://formsubmit.co/ajax/' + encodeURIComponent(inbox), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -1530,8 +1546,7 @@ async function deliverContact(note, inbox, origin) {
     signal: AbortSignal.timeout(12000),
   });
   const data = await response.json().catch(() => ({}));
-  const message = String(data.message || '');
-  return data.success === true || String(data.success) === 'true' || /activat/i.test(message);
+  return correspondence.formDelivered(data);
 }
 
 app.get('/contact', (req, res) => {
