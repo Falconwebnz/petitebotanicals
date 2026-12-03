@@ -303,6 +303,48 @@
     apply();
   }
 
+  function startContactSend() {
+    var form = document.querySelector('.contact-form');
+    if (!form || !window.fetch || !window.FormData || !window.URLSearchParams) return;
+    var button = form.querySelector('[data-send]');
+    if (!button) return;
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      if (button.getAttribute('aria-busy') === 'true') return;
+      button.setAttribute('aria-busy', 'true');
+      button.disabled = true;
+      button.textContent = 'Sending…';
+      fetch(form.getAttribute('action') || '/contact', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: new URLSearchParams(new FormData(form)).toString(),
+      }).then(function (response) {
+        var type = response.headers.get('content-type') || '';
+        if (type.indexOf('application/json') !== -1) {
+          return response.json().then(function (data) {
+            if (data && data.ok && data.next) {
+              window.location.assign(data.next);
+              return;
+            }
+            throw new Error('send');
+          });
+        }
+        return response.text().then(function (html) {
+          document.open();
+          document.write(html);
+          document.close();
+        });
+      }).catch(function () {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        button.textContent = 'Send a note';
+      });
+    });
+  }
+
   function start() {
     startHeroHeader();
     startSliders();
@@ -314,6 +356,7 @@
     startCollectionVideos();
     startImageUploads();
     startContactTopic();
+    startContactSend();
   }
 
   if (document.readyState === 'loading') {

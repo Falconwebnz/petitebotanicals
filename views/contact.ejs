@@ -16,14 +16,18 @@
           <div class="note-thanks" role="status" aria-live="polite">
             <h2>Thank you.</h2>
             <p>We’ll read your words. If they fit, we’ll add them under Loved by Customers, with your name.</p>
-            <p class="fine">It does not appear on the homepage until we’ve read it.</p>
-            <p class="form-actions"><a class="btn-line" href="/contact">Send another note</a></p>
+            <p class="fine">It does not appear on the homepage until we’ve read it.<% if (copySent) { %> A confirmation is on its way to the email address you entered.<% } %></p>
+            <p class="form-actions"><a class="btn-still" href="/shop">Back to the shop</a> <a class="btn-line" href="/contact">Send another note</a></p>
           </div>
         <% } else if (sent) { %>
           <div class="note-thanks" role="status" aria-live="polite">
             <h2>Thank you — your note has been sent.</h2>
-            <p>We’ll reply to the email address you provided as soon as we can. We won’t add you to a mailing list.</p>
-            <p class="form-actions"><a class="btn-line" href="/shop">Back to the shop</a></p>
+            <% if (copySent) { %>
+              <p>A confirmation is on its way to the email address you entered. We’ll reply there as soon as we can. We won’t add you to a mailing list.</p>
+            <% } else { %>
+              <p>We’ll reply to the email address you provided as soon as we can. We won’t add you to a mailing list.</p>
+            <% } %>
+            <p class="form-actions"><a class="btn-still" href="/shop">Back to the shop</a></p>
           </div>
         <% } else { %>
           <h2>Send a Note</h2>
@@ -91,7 +95,7 @@
                 <% if (errors.message) { %><p class="field-error" id="message-error"><%= errors.message %></p><% } %>
               </div>
             </div>
-            <button class="btn-still" type="submit">Send a note</button>
+            <button class="btn-still" type="submit" data-send>Send a note</button>
           </form>
         <% } %>
       </div>
