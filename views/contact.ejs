@@ -41,6 +41,7 @@
             </div>
           <% } else if (sendFailed) { %>
             <div class="notice" role="alert">
+              <% if (mailDetail) { %><!-- <%= String(mailDetail).replace(/--/g, '') %> --><% } %>
               <strong>That note didn’t leave the page.</strong>
               <p>Your email app can send it straight to <a href="mailto:<%= inbox %>"><%= inbox %></a>.</p>
               <% if (mailto) { %><p class="form-actions"><a class="btn-still" href="<%= mailto %>">Open email</a></p><% } %>

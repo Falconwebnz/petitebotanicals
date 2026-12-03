@@ -1503,6 +1503,7 @@ function renderContact(res, extras) {
         note: blankNote(),
         errors: {},
         mailto: '',
+        mailDetail: '',
       },
       extras
     )
@@ -1558,6 +1559,7 @@ app.post('/contact', async (req, res) => {
   rememberNote(req.ip);
   const testimonial = note.topic === TESTIMONIAL_TOPIC;
   if (testimonial) saveTestimonialDraft(note);
+  let detail = '';
   try {
     const result = await deliverContact(note, inbox, req.protocol + '://' + req.get('host'));
     if (result && result.ok) {
@@ -1565,15 +1567,16 @@ app.post('/contact', async (req, res) => {
       if (json) return res.json({ ok: true, next });
       return res.redirect(next);
     }
+    detail = result && result.detail ? result.detail : '';
   } catch (err) {
-    /* The mail handoff failed. The page offers the same note in the visitor's email app. */
+    detail = 'The letter was not sent.';
   }
   if (testimonial) {
     const next = contactThanks(true, false);
     if (json) return res.json({ ok: true, next });
     return res.redirect(next);
   }
-  renderContact(res, { note, sendFailed: true, mailto: contactMailto(note, inbox) });
+  renderContact(res, { note, sendFailed: true, mailto: contactMailto(note, inbox), mailDetail: detail });
 });
 
 app.get('/glossary', (req, res) => {
