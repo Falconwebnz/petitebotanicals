@@ -38,6 +38,17 @@ Deploy settings: Node.js 22, package manager npm, entry file `server.js`, no bui
 
 The domain is registered at Porkbun. Its address record is still `216.24.57.1`, which is the old host. In Porkbun DNS, replace that A record with the address shown on the Hostinger plan details page, and add the `www` record Hostinger shows.
 
+## Images, video and caching
+
+Photos ship as WebP and the homepage videos as WebM, with a smaller MP4 for browsers without WebM. Link previews still use `meadow.jpg`, `balms-banner.jpg` and `mist-banner.jpg`, and schema.org uses `logo.png`. Old `.jpg` and `.png` addresses redirect to the WebP file.
+
+- New photo: put the JPG or PNG in `public/images`, run `npm run optimize:images`, and link the `.webp` it writes.
+- New video: run `npm run optimize:videos -- path/to/master.mp4` on the original export. It writes `name.webm`, `name.mp4` and `name-poster.webp` to `public/videos`.
+
+Desk uploads are stored as WebP, at most 1600 px on the longest side. Images uploaded before this change are converted when first shown and kept in `data/media-cache`. Videos load only when a drawer comes near the screen.
+
+Database reads are kept in memory until the next save from this app. A change made directly in Turso shows after the app restarts.
+
 ## Shop desk
 
 https://petitebotanicals.co.nz/admin

@@ -21,7 +21,7 @@
     <div>
       <div class="figure-frame">
         <% if (liveImage(product.image)) { %>
-          <img src="<%= liveImage(product.image) %>" alt="<%= shopName(product.name) %>" oncontextmenu="return false;">
+          <img src="<%= liveImage(product.image) %>" fetchpriority="high" decoding="async" alt="<%= shopName(product.name) %>" oncontextmenu="return false;">
         <% } else { %>
           <div class="plate">
             <span><%= product.category_name %></span>

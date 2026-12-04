@@ -13,6 +13,7 @@ const { REVIEWED, FAQ_TOPICS, CATEGORY_FAQS, PRODUCT_FAQS, GENERAL_FAQS, categor
 const { fingerprint, withoutGlossaryPrompt, CATEGORY_COPY, PRODUCT_COPY, PRODUCT_RENAMES, FAQ_EDITS, FAQ_TEXT_FIXES } = require('./lib/copy-polish');
 const orders = require('./lib/orders');
 const correspondence = require('./lib/correspondence');
+const { optimizingUpload, createMediaStore } = require('./lib/media');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -47,22 +48,53 @@ app.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb'
 });
 
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
-app.use(express.static(path.join(__dirname, 'public'), {
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const YEAR_SECONDS = 365 * 24 * 60 * 60;
+app.use(express.static(PUBLIC_DIR, {
   etag: true,
-  maxAge: 7 * 24 * 60 * 60 * 1000,
+  setHeaders(res, file) {
+    const versioned = res.req && res.req.query && res.req.query.v;
+    if (versioned || /[\\/]vendor[\\/]/.test(file)) {
+      res.set('Cache-Control', 'public, max-age=' + YEAR_SECONDS + ', immutable');
+    } else if (/\.(webp|webm|mp4|jpe?g|png|gif|svg|ico|woff2?|ttf|eot)$/i.test(file)) {
+      res.set('Cache-Control', 'public, max-age=' + 30 * 24 * 60 * 60 + ', stale-while-revalidate=604800');
+    } else {
+      res.set('Cache-Control', 'public, max-age=' + 7 * 24 * 60 * 60);
+    }
+  },
 }));
-app.use((req, res, next) => {
-  res.set('Cache-Control', 'no-store');
+
+// Photos that were JPG or PNG now ship as WebP; old links (search results, saved rows) follow along.
+app.get(/^\/images\/.+\.(jpe?g|png)$/i, (req, res, next) => {
+  const webp = req.path.replace(/\.(jpe?g|png)$/i, '.webp');
+  if (fs.existsSync(path.join(PUBLIC_DIR, webp))) return res.redirect(301, webp);
   next();
 });
 
-app.get('/media/:id', (req, res) => {
+const PRIVATE_PAGES = /^\/(admin|cart|checkout|order|receipt|stripe)(\/|$)/;
+app.use((req, res, next) => {
+  // Shop pages may be kept for back and forward, but are checked again before reuse.
+  res.set('Cache-Control', PRIVATE_PAGES.test(req.path) || req.method !== 'GET' ? 'no-store' : 'private, no-cache');
+  next();
+});
+
+const mediaStore = createMediaStore({
+  dir: path.join(__dirname, 'data', 'media-cache'),
+  load: (id) => db.get('SELECT mime, data FROM media WHERE id = ?', [id]),
+});
+
+app.get('/media/:id', (req, res, next) => {
   const id = Number(req.params.id);
-  const row = Number.isInteger(id) && id > 0 ? db.get('SELECT mime, data FROM media WHERE id = ?', [id]) : null;
-  if (!row || row.data == null) return res.status(404).end();
+  if (!Number.isInteger(id) || id <= 0) return res.status(404).end();
   res.set('Cache-Control', 'public, max-age=31536000, immutable');
   res.set('X-Content-Type-Options', 'nosniff');
-  res.type(row.mime || 'application/octet-stream').send(Buffer.from(row.data));
+  const etag = mediaStore.etagFor(id);
+  if (req.get('if-none-match') === etag) return res.status(304).set('ETag', etag).end();
+  mediaStore.get(id).then((item) => {
+    if (!item) return res.status(404).end();
+    res.set('ETag', item.etag);
+    res.type(item.mime).send(item.data);
+  }, next);
 });
 
 const sessionStore = new session.MemoryStore();
@@ -924,14 +956,14 @@ function checkoutLocals(cart, opts) {
 }
 
 // Product images are stored in the database so a restart keeps them.
-const upload = multer({
+const upload = optimizingUpload(multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 6 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     if (/^image\/(jpeg|png|webp|gif)$/.test(file.mimetype)) cb(null, true);
     else cb(new Error('Use a JPG, PNG, WEBP or GIF image.'));
   },
-});
+}));
 
 function storeUpload(file) {
   if (!file || !file.buffer || !file.buffer.length) return '';
@@ -946,22 +978,37 @@ function storeUpload(file) {
 
 const UPLOADS_DIR = path.join(__dirname, 'public', 'uploads');
 
+const webpSiblings = new Map();
+
+// Saved rows still name the JPG and PNG files that now ship as WebP.
+function shippedImage(value) {
+  if (!/^\/images\/[^?#]+\.(jpe?g|png)$/i.test(value)) return value;
+  if (!webpSiblings.has(value)) {
+    const webp = value.replace(/\.(jpe?g|png)$/i, '.webp');
+    const keep = fs.existsSync(path.join(PUBLIC_DIR, value)) && !fs.existsSync(path.join(PUBLIC_DIR, webp));
+    webpSiblings.set(value, keep ? value : webp);
+  }
+  return webpSiblings.get(value);
+}
+
 function liveImage(src) {
   const value = String(src || '');
-  if (!value.startsWith('/uploads/')) return value;
+  if (!value.startsWith('/uploads/')) return shippedImage(value);
   return fs.existsSync(path.join(UPLOADS_DIR, path.basename(value))) ? value : '';
 }
 
+const DEFAULT_HERO = '/images/brand/meadow.webp';
+
 const MENU_SAMPLES = {
-  'botanical-perfumes': '/images/mockups/perfume-dropper.jpg',
-  balms: '/images/mockups/balm-green.jpg',
-  'mist-sprays': '/images/mockups/magnesium-spray.jpg',
-  'room-mists': '/images/mockups/room-mist.jpg',
+  'botanical-perfumes': '/images/mockups/perfume-dropper.webp',
+  balms: '/images/mockups/balm-green.webp',
+  'mist-sprays': '/images/mockups/magnesium-spray.webp',
+  'room-mists': '/images/mockups/room-mist.webp',
 };
 
 function menuImageFor(cat, settings) {
   const saved = liveImage(settings && settings['menu_image_' + cat.slug]);
-  return saved || MENU_SAMPLES[cat.slug] || '/images/brand/meadow.jpg';
+  return saved || MENU_SAMPLES[cat.slug] || DEFAULT_HERO;
 }
 
 const COMING_SOON_DEFAULTS = ['botanical-perfumes'];
@@ -1148,11 +1195,23 @@ function productFields(body, file, existing) {
 }
 
 const COLLECTION_VIDEOS = {
-  'botanical-perfumes': '/videos/perfumes.mp4',
-  balms: '/videos/balms.mp4',
-  'mist-sprays': '/videos/sprays.mp4',
-  'room-mists': '/videos/room-mist.mp4',
+  'botanical-perfumes': 'perfumes',
+  balms: 'balms',
+  'mist-sprays': 'sprays',
+  'room-mists': 'room-mist',
 };
+
+function collectionVideo(slug) {
+  const name = COLLECTION_VIDEOS[slug];
+  if (!name) return null;
+  return {
+    poster: '/videos/' + name + '-poster.webp',
+    sources: [
+      { src: '/videos/' + name + '.webm', type: 'video/webm' },
+      { src: '/videos/' + name + '.mp4', type: 'video/mp4' },
+    ],
+  };
+}
 
 const HOME_COLLECTION_ORDER = ['balms', 'botanical-perfumes', 'room-mists', 'mist-sprays'];
 
@@ -1175,13 +1234,12 @@ app.get('/', (req, res) => {
     launchedCounts[row.category_id] = Number(row.n) || 0;
   });
   const cats = publicCategories(settings).map((cat) => {
-    const video = COLLECTION_VIDEOS[cat.slug] || '';
+    const video = collectionVideo(cat.slug);
     const comingSoon = isComingSoon(cat, settings);
     const customLine = String(settings['home_line_' + cat.slug] || '').trim();
     return Object.assign({}, cat, {
       count: launchedCounts[cat.id] || 0,
       video,
-      videoType: video.endsWith('.mov') ? 'video/quicktime' : 'video/mp4',
       line: comingSoon ? 'Coming soon.' : (customLine || HOME_COLLECTION_LINES[cat.slug] || ''),
       still: video ? '' : (liveImage(cat.hero_image) || menuImageFor(cat, settings)),
       comingSoon,
@@ -1193,7 +1251,7 @@ app.get('/', (req, res) => {
     return (ai < 0 ? HOME_COLLECTION_ORDER.length : ai) - (bi < 0 ? HOME_COLLECTION_ORDER.length : bi);
   });
   const testimonials = allTestimonials().filter((row) => Number(row.published));
-  const hero = liveImage(settings.hero_image) || '/images/brand/meadow.jpg';
+  const hero = liveImage(settings.hero_image) || DEFAULT_HERO;
   res.render('home', {
     title: 'Home',
     settings,
@@ -1201,7 +1259,7 @@ app.get('/', (req, res) => {
     cats,
     testimonials,
     hero,
-    preloadImage: hero === '/images/brand/meadow.jpg' ? '/images/brand/meadow.webp' : hero,
+    preloadImage: hero,
   });
 });
 
@@ -2917,7 +2975,7 @@ app.use((err, req, res, next) => {
   res.locals.settings = res.locals.settings || {};
   res.locals.admin = !!res.locals.admin;
   res.locals.flash = res.locals.flash || null;
-  res.locals.menuImageFor = res.locals.menuImageFor || function () { return '/images/brand/logo.png'; };
+  res.locals.menuImageFor = res.locals.menuImageFor || function () { return '/images/brand/logo.webp'; };
   res.locals.liveImage = res.locals.liveImage || liveImage;
   res.locals.isHidden = res.locals.isHidden || function () { return false; };
   res.locals.isComingSoon = res.locals.isComingSoon || function () { return false; };
@@ -2928,6 +2986,28 @@ app.use((err, req, res, next) => {
     res.send(html);
   });
 });
+
+// Prepares the WebP copy of every image the shop shows, one at a time so visitors are not held up.
+function warmMediaCache() {
+  const ids = new Set();
+  const pick = (value) => {
+    const match = /^\/media\/(\d+)$/.exec(String(value || ''));
+    if (match) ids.add(Number(match[1]));
+  };
+  try {
+    db.all('SELECT image FROM products').forEach((row) => pick(row.image));
+    db.all('SELECT hero_image FROM categories').forEach((row) => pick(row.hero_image));
+    Object.values(settingsMap()).forEach(pick);
+  } catch (err) {
+    return;
+  }
+  const queue = Array.from(ids);
+  (function next() {
+    const id = queue.shift();
+    if (!id) return;
+    mediaStore.get(id).catch(() => {}).finally(() => setTimeout(next, 250).unref());
+  })();
+}
 
 db.init()
   .then(() => {
@@ -2952,6 +3032,7 @@ db.init()
         });
       }, 15 * 60 * 1000);
       if (pruneTimer.unref) pruneTimer.unref();
+      setTimeout(warmMediaCache, 2000).unref();
       console.log('Petite Botanicals at ' + (publicUrl || 'http://localhost:' + PORT));
     });
   })
