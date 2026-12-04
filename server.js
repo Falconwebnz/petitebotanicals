@@ -47,12 +47,21 @@ app.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb'
 });
 
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
+const stillRoomVersion = String(Math.round(fs.statSync(path.join(__dirname, 'public/css/still-room.css')).mtimeMs));
+
 app.use(express.static(path.join(__dirname, 'public'), {
   etag: true,
   maxAge: 7 * 24 * 60 * 60 * 1000,
+  setHeaders(res, filePath) {
+    if (filePath.endsWith('.css') || filePath.endsWith('.js')) {
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    }
+  },
 }));
 app.use((req, res, next) => {
-  res.set('Cache-Control', 'no-store');
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.set('Pragma', 'no-cache');
+  res.set('X-LiteSpeed-Cache-Control', 'no-cache');
   next();
 });
 
@@ -61,6 +70,7 @@ app.get('/media/:id', (req, res) => {
   const row = Number.isInteger(id) && id > 0 ? db.get('SELECT mime, data FROM media WHERE id = ?', [id]) : null;
   if (!row || row.data == null) return res.status(404).end();
   res.set('Cache-Control', 'public, max-age=31536000, immutable');
+  res.set('X-LiteSpeed-Cache-Control', 'public, max-age=31536000');
   res.set('X-Content-Type-Options', 'nosniff');
   res.type(row.mime || 'application/octet-stream').send(Buffer.from(row.data));
 });
@@ -1110,6 +1120,7 @@ app.use((req, res, next) => {
   res.locals.flash = req.session.flash || null;
   delete req.session.flash;
   res.locals.year = new Date().getFullYear();
+  res.locals.assetVersion = stillRoomVersion;
   res.locals.segments = segments;
   res.locals.contentBlocks = (raw) => parsePolicy(raw || '').blocks;
   res.locals.textBlocks = aboutBlocks;
@@ -2912,6 +2923,7 @@ app.use((err, req, res, next) => {
   res.locals.cartCount = res.locals.cartCount || 0;
   res.locals.path = res.locals.path || req.path || '/';
   res.locals.year = res.locals.year || new Date().getFullYear();
+  res.locals.assetVersion = res.locals.assetVersion || stillRoomVersion;
   res.locals.description = res.locals.description || 'Petite Botanicals.';
   res.locals.canonical = res.locals.canonical || '/';
   res.locals.settings = res.locals.settings || {};
