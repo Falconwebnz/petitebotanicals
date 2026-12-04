@@ -125,11 +125,41 @@
   }
 
   function startCollectionVideos() {
-    var videos = document.querySelectorAll('.drawer-video');
-    for (var i = 0; i < videos.length; i++) {
-      var play = videos[i].play();
-      if (play && play.catch) play.catch(function () {});
+    var videos = document.querySelectorAll('video[data-lazy-video]');
+    if (!videos.length) return;
+
+    function play(video) {
+      var started = video.play();
+      if (started && started.catch) started.catch(function () {});
     }
+
+    function load(video) {
+      if (video.getAttribute('data-loaded')) return;
+      video.setAttribute('data-loaded', 'true');
+      var sources = video.querySelectorAll('source[data-src]');
+      for (var i = 0; i < sources.length; i++) sources[i].src = sources[i].getAttribute('data-src');
+      video.preload = 'auto';
+      video.load();
+    }
+
+    if (!('IntersectionObserver' in window)) {
+      Array.prototype.forEach.call(videos, function (video) { load(video); play(video); });
+      return;
+    }
+
+    // Videos only download once a drawer is near the screen, and pause while scrolled away.
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        var video = entry.target;
+        if (entry.isIntersecting) {
+          load(video);
+          play(video);
+        } else if (video.getAttribute('data-loaded')) {
+          video.pause();
+        }
+      });
+    }, { rootMargin: '200px 0px' });
+    Array.prototype.forEach.call(videos, function (video) { observer.observe(video); });
   }
 
   function shrinkImage(file) {

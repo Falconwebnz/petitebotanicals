@@ -2,7 +2,7 @@
 <article class="batch-card">
   <a class="batch-visual" href="/product/<%= product.slug %>">
     <% if (cardImage) { %>
-      <img src="<%= cardImage %>" alt="<%= shopName(product.name) %>" oncontextmenu="return false;">
+      <img src="<%= cardImage %>" loading="lazy" decoding="async" alt="<%= shopName(product.name) %>" oncontextmenu="return false;">
     <% } else { %>
       <div class="plate">
         <span><%= product.category_name %></span>

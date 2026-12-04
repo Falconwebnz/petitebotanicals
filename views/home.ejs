@@ -3,11 +3,8 @@
 <main>
   <div class="hero-screen">
   <section class="hero" aria-label="Petite Botanicals">
-    <% const heroSrc = hero || liveImage(settings.hero_image) || '/images/brand/meadow.jpg'; %>
-    <picture>
-      <% if (heroSrc === '/images/brand/meadow.jpg') { %><source srcset="/images/brand/meadow.webp" type="image/webp"><% } %>
-      <img class="hero-photo hero-photo--meadow" src="<%= heroSrc %>" width="1920" height="1080" alt="Red-haired woman in a white-flower meadow" fetchpriority="high" decoding="async" oncontextmenu="return false;">
-    </picture>
+    <% const heroSrc = hero || liveImage(settings.hero_image) || '/images/brand/meadow.webp'; %>
+    <img class="hero-photo hero-photo--meadow" src="<%= heroSrc %>" width="1920" height="1080" alt="Red-haired woman in a white-flower meadow" fetchpriority="high" decoding="async" oncontextmenu="return false;">
     <div class="hero-scrim"></div>
     <div class="still-wrap hero-inner">
       <p class="eyebrow"><%= settings.hero_kicker %></p>
@@ -44,12 +41,12 @@
       <% cats.forEach(function (cat, i) { %>
         <a class="drawer drawer-<%= (i % 4) + 1 %><%= (cat.video || cat.still) ? ' drawer-motion' : '' %>" href="/category/<%= cat.slug %>">
           <% if (cat.video) { %>
-            <video class="drawer-video" autoplay muted loop playsinline preload="metadata" aria-hidden="true" tabindex="-1">
-              <source src="<%= cat.video %>" type="<%= cat.videoType %>">
+            <video class="drawer-video" muted loop playsinline preload="none" poster="<%= cat.video.poster %>" data-lazy-video aria-hidden="true" tabindex="-1">
+              <% cat.video.sources.forEach(function (source) { %><source data-src="<%= source.src %>" type="<%= source.type %>"><% }) %>
             </video>
             <span class="drawer-scrim" aria-hidden="true"></span>
           <% } else if (cat.still) { %>
-            <img class="drawer-video" src="<%= cat.still %>" alt="" oncontextmenu="return false;">
+            <img class="drawer-video" src="<%= cat.still %>" alt="" loading="lazy" decoding="async" oncontextmenu="return false;">
             <span class="drawer-scrim" aria-hidden="true"></span>
           <% } %>
           <span class="drawer-copy">
@@ -125,7 +122,7 @@
   </section>
 
   <section class="quiet quiet-coast">
-    <img class="quiet-photo" src="/images/brand/home-coast.jpg" alt="" oncontextmenu="return false;">
+    <img class="quiet-photo" src="/images/brand/home-coast.webp" width="1280" height="534" alt="" loading="lazy" decoding="async" oncontextmenu="return false;">
     <div class="quiet-scrim" aria-hidden="true"></div>
     <div class="section quiet-copy">
       <div class="still-wrap">
