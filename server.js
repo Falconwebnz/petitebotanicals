@@ -1510,6 +1510,48 @@ function renderContact(res, extras) {
   );
 }
 
+function saveContactNote(note, inbox) {
+  try {
+    const id = db.run(
+      'INSERT INTO contact_notes (created_at, name, email, topic, message, inbox) VALUES (?, ?, ?, ?, ?, ?)',
+      [new Date().toISOString(), note.name, note.email, note.topic, note.message, inbox]
+    );
+    db.save();
+    return id;
+  } catch (err) {
+    console.error('Could not save a contact note: ' + (err && err.message ? err.message : 'unknown'));
+    return 0;
+  }
+}
+
+function recordContactNote(id, result) {
+  if (!id) return;
+  try {
+    db.run('UPDATE contact_notes SET status = ?, copy_status = ?, detail = ? WHERE id = ?', [
+      result && result.ok ? 'sent' : 'failed',
+      result && result.copy ? 'sent' : 'failed',
+      String((result && result.detail) || '').slice(0, 600),
+      id,
+    ]);
+    db.save();
+  } catch (err) {
+    console.error('Could not record contact note ' + id + ': ' + (err && err.message ? err.message : 'unknown'));
+  }
+}
+
+function deskWhen(iso) {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return String(iso || '');
+  return at.toLocaleString('en-NZ', {
+    timeZone: 'Pacific/Auckland',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 function contactThanks(testimonial, copy) {
   const base = testimonial ? '/contact?sent=1&note=testimonial' : '/contact?sent=1';
   return copy ? base + '&copy=1' : base;
@@ -1559,9 +1601,11 @@ app.post('/contact', async (req, res) => {
   rememberNote(req.ip);
   const testimonial = note.topic === TESTIMONIAL_TOPIC;
   if (testimonial) saveTestimonialDraft(note);
+  const noteId = saveContactNote(note, inbox);
   let detail = '';
   try {
     const result = await deliverContact(note, inbox, req.protocol + '://' + req.get('host'));
+    recordContactNote(noteId, result);
     if (result && result.ok) {
       const next = contactThanks(testimonial, result.copy);
       console.log('Contact note sent. ' + (result.detail || ''));
@@ -1571,6 +1615,12 @@ app.post('/contact', async (req, res) => {
     detail = result && result.detail ? result.detail : '';
   } catch (err) {
     detail = 'The letter was not sent.';
+    recordContactNote(noteId, { ok: false, copy: false, detail });
+  }
+  if (noteId) {
+    const next = contactThanks(testimonial, false);
+    if (json) return res.json({ ok: true, next, mail: detail });
+    return res.redirect(next);
   }
   if (testimonial) {
     const next = contactThanks(true, false);
@@ -2168,6 +2218,12 @@ app.post('/admin/orders/:id/messages/:messageId/sent', requireAdmin, (req, res) 
 
 app.get('/admin/customers', requireAdmin, (req, res) => {
   res.render('admin/customers', { title: 'Customers', customers: customerDirectory() });
+});
+
+app.get('/admin/notes', requireAdmin, (req, res) => {
+  const notes = db.all('SELECT * FROM contact_notes ORDER BY id DESC LIMIT 200')
+    .map((note) => Object.assign({}, note, { when: deskWhen(note.created_at) }));
+  res.render('admin/notes', { title: 'Contact notes', notes });
 });
 
 app.get('/admin/products', requireAdmin, (req, res) => {
