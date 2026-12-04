@@ -1,0 +1,41 @@
+<%- include('../partials/head') %>
+<%- include('../partials/header') %>
+<main>
+  <%- include('../partials/desk-bar') %>
+  <section class="section" style="padding-top:1.4rem;">
+    <div class="still-wrap">
+      <h1 class="serif" style="font-size:3rem;margin:0;">Contact notes</h1>
+      <p class="fine">Every note sent from the contact page, newest first. Each one is kept here even if the email did not arrive.</p>
+      <% if (!notes.length) { %>
+        <div class="empty">No contact notes yet.</div>
+      <% } else { %>
+        <div class="desk-table-wrap" style="overflow-x:auto;">
+          <table class="desk-table">
+            <thead>
+              <tr><th>Received</th><th>From</th><th>About</th><th>Note</th><th>Email</th></tr>
+            </thead>
+            <tbody>
+              <% notes.forEach(function (note) { %>
+                <tr>
+                  <td><%= note.when %></td>
+                  <td>
+                    <div><%= note.name %></div>
+                    <div><a href="mailto:<%= note.email %>?subject=<%= encodeURIComponent('Re: ' + note.topic) %>"><%= note.email %></a></div>
+                  </td>
+                  <td><%= note.topic %></td>
+                  <td style="white-space:pre-wrap;min-width:18rem;"><%= note.message %></td>
+                  <td>
+                    <div>To <%= note.inbox %>: <%= note.status === 'sent' ? 'accepted' : note.status === 'failed' ? 'not sent' : 'saved only' %></div>
+                    <div class="muted">Confirmation to sender: <%= note.copy_status === 'sent' ? 'accepted' : 'not sent' %></div>
+                    <% if (note.detail) { %><div class="muted" style="font-size:.8rem;word-break:break-all;"><%= note.detail %></div><% } %>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } %>
+    </div>
+  </section>
+</main>
+<%- include('../partials/footer') %>
