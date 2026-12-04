@@ -1,5 +1,8 @@
 <% (blocks || []).forEach(function (block, i) { %>
-  <% if (block.type === 'h2') { %>
+  <% var signSource = block.type === 'h2' ? block.text : (block.parts && block.parts.length === 1 && block.parts[0].type === 'text' ? block.parts[0].value : ''); %>
+  <% if (/^Jen\s*,\s*Founder\.?$/i.test(String(signSource || '').replace(/\s+/g, ' ').trim())) { %>
+    <p class="story-sign">Jen<br>Founder</p>
+  <% } else if (block.type === 'h2') { %>
     <h2 id="<%= block.id %>"><%= block.text %></h2>
   <% } else if (block.type === 'ul') { %>
     <ul>
