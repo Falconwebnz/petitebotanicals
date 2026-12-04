@@ -1564,7 +1564,8 @@ app.post('/contact', async (req, res) => {
     const result = await deliverContact(note, inbox, req.protocol + '://' + req.get('host'));
     if (result && result.ok) {
       const next = contactThanks(testimonial, result.copy);
-      if (json) return res.json({ ok: true, next });
+      console.log('Contact note sent. ' + (result.detail || ''));
+      if (json) return res.json({ ok: true, next, mail: result.detail || '' });
       return res.redirect(next);
     }
     detail = result && result.detail ? result.detail : '';
