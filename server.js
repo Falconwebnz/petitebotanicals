@@ -12,6 +12,7 @@ const { MOCK_POOLS } = require('./lib/seed');
 const { REVIEWED, FAQ_TOPICS, CATEGORY_FAQS, PRODUCT_FAQS, GENERAL_FAQS, categoryHeading } = require('./lib/faq-copy');
 const { fingerprint, withoutGlossaryPrompt, CATEGORY_COPY, PRODUCT_COPY, PRODUCT_RENAMES, FAQ_EDITS, FAQ_TEXT_FIXES } = require('./lib/copy-polish');
 const orders = require('./lib/orders');
+const images = require('./lib/images');
 const correspondence = require('./lib/correspondence');
 
 const app = express();
@@ -65,14 +66,52 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get('/media/:id', (req, res) => {
+app.get('/media/:id', async (req, res) => {
   const id = Number(req.params.id);
   const row = Number.isInteger(id) && id > 0 ? db.get('SELECT mime, data FROM media WHERE id = ?', [id]) : null;
   if (!row || row.data == null) return res.status(404).end();
-  res.set('Cache-Control', 'public, max-age=31536000, immutable');
-  res.set('X-LiteSpeed-Cache-Control', 'public, max-age=31536000');
-  res.set('X-Content-Type-Options', 'nosniff');
-  res.type(row.mime || 'application/octet-stream').send(Buffer.from(row.data));
+  const width = images.allowedWidth(req.query.w);
+  if (!width) {
+    res.removeHeader('Pragma');
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.set('X-LiteSpeed-Cache-Control', 'public, max-age=31536000');
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.type(row.mime || 'application/octet-stream').send(Buffer.from(row.data));
+    return;
+  }
+  try {
+    const output = await images.cachedResize(
+      [String(width), 'media', String(id), String(row.data.length)],
+      () => Buffer.from(row.data)
+    );
+    images.sendWebp(res, output, true);
+  } catch (err) {
+    console.error('Could not resize media image ' + id);
+    res.status(500).end();
+  }
+});
+
+app.get('/img/:width/*', async (req, res) => {
+  const width = images.allowedWidth(req.params.width);
+  const file = width ? images.publicImagePath(req.params[0]) : '';
+  if (!file) return res.status(404).end();
+  let stat;
+  try {
+    stat = fs.statSync(file);
+  } catch (err) {
+    return res.status(404).end();
+  }
+  if (!stat.isFile()) return res.status(404).end();
+  try {
+    const output = await images.cachedResize(
+      [String(width), file, String(stat.mtimeMs), String(stat.size)],
+      () => fs.promises.readFile(file)
+    );
+    images.sendWebp(res, output, false);
+  } catch (err) {
+    console.error('Could not resize ' + file);
+    res.status(500).end();
+  }
 });
 
 const sessionStore = new session.MemoryStore();
@@ -1112,6 +1151,7 @@ app.use((req, res, next) => {
   res.locals.allCategories = categories();
   res.locals.menuImageFor = menuImageFor;
   res.locals.liveImage = liveImage;
+  res.locals.responsiveImage = (src, kind) => images.imageAttrs(liveImage(src), kind || 'card');
   res.locals.isHidden = (cat) => isHidden(cat, res.locals.settings);
   res.locals.isComingSoon = (cat) => isComingSoon(cat, res.locals.settings);
   res.locals.nzd = nzd;
@@ -2931,6 +2971,7 @@ app.use((err, req, res, next) => {
   res.locals.flash = res.locals.flash || null;
   res.locals.menuImageFor = res.locals.menuImageFor || function () { return '/images/brand/logo.png'; };
   res.locals.liveImage = res.locals.liveImage || liveImage;
+  res.locals.responsiveImage = res.locals.responsiveImage || function () { return null; };
   res.locals.isHidden = res.locals.isHidden || function () { return false; };
   res.locals.isComingSoon = res.locals.isComingSoon || function () { return false; };
   res.locals.shopName = res.locals.shopName || shopName;

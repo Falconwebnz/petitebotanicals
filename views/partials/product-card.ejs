@@ -1,8 +1,8 @@
-<% var cardImage = liveImage(product.image); %>
+<% var cardImage = responsiveImage(product.image, 'card'); %>
 <article class="batch-card">
   <a class="batch-visual" href="/product/<%= product.slug %>">
     <% if (cardImage) { %>
-      <img src="<%= cardImage %>" alt="<%= shopName(product.name) %>" oncontextmenu="return false;">
+      <img src="<%= cardImage.src %>"<% if (cardImage.srcset) { %> srcset="<%= cardImage.srcset %>" sizes="<%= cardImage.sizes %>"<% } %> alt="<%= shopName(product.name) %>" width="240" height="240" decoding="async" loading="lazy" oncontextmenu="return false;">
     <% } else { %>
       <div class="plate">
         <span><%= product.category_name %></span>

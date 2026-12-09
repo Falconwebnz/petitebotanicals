@@ -20,8 +20,9 @@
   <div class="still-wrap product-layout">
     <div>
       <div class="figure-frame">
-        <% if (liveImage(product.image)) { %>
-          <img src="<%= liveImage(product.image) %>" alt="<%= shopName(product.name) %>" oncontextmenu="return false;">
+        <% var figureImage = responsiveImage(product.image, 'figure'); %>
+        <% if (figureImage) { %>
+          <img src="<%= figureImage.src %>"<% if (figureImage.srcset) { %> srcset="<%= figureImage.srcset %>" sizes="<%= figureImage.sizes %>"<% } %> alt="<%= shopName(product.name) %>" width="640" height="640" decoding="async" oncontextmenu="return false;">
         <% } else { %>
           <div class="plate">
             <span><%= product.category_name %></span>
