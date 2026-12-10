@@ -23,6 +23,12 @@ app.set('trust proxy', 1);
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
+app.use((req, res, next) => {
+  if (requestHost(req) !== 'www.petitebotanicals.co.nz') return next();
+  const code = req.method === 'GET' || req.method === 'HEAD' ? 301 : 308;
+  res.redirect(code, 'https://petitebotanicals.co.nz' + req.originalUrl);
+});
+
 // Registered before the form parser so the raw body is still available for the signature.
 app.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }), async (req, res) => {
   const webhookSecret = stripeValue('STRIPE_WEBHOOK_SECRET');
@@ -367,6 +373,46 @@ function shopOrigin(req) {
   if (publicUrl) return String(publicUrl).replace(/\/$/, '');
   if (req) return req.protocol + '://' + req.get('host');
   return '';
+}
+
+function requestHost(req) {
+  return String((req && req.get('host')) || '').toLowerCase().split(':')[0];
+}
+
+function publicOrigin(req) {
+  const host = requestHost(req);
+  if (host === 'petitebotanicals.co.nz' || host === 'www.petitebotanicals.co.nz') {
+    return 'https://petitebotanicals.co.nz';
+  }
+  if (req) return req.protocol + '://' + req.get('host');
+  return shopOrigin();
+}
+
+function xmlEscape(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function sitemapEntries() {
+  const settings = settingsMap();
+  const entries = ['/', '/shop', '/about', '/contact', '/standards', '/glossary', '/faq', '/pickup', '/returns', '/privacy', '/terms']
+    .map((entryPath) => ({ path: entryPath }));
+  publicCategories(settings).forEach((cat) => entries.push({ path: '/category/' + cat.slug }));
+  onSale(db.all(
+    'SELECT slug, category_id, name, image FROM products WHERE launched = 1 ORDER BY id'
+  ), settings).forEach((product) => {
+    const image = liveImage(product.image);
+    entries.push({
+      path: '/product/' + product.slug,
+      image: image && image.charAt(0) === '/' ? image : '',
+      title: shopName(product.name),
+    });
+  });
+  return entries;
 }
 
 function presentItems(order) {
@@ -1165,7 +1211,7 @@ app.use((req, res, next) => {
   res.locals.contentBlocks = (raw) => parsePolicy(raw || '').blocks;
   res.locals.textBlocks = aboutBlocks;
   res.locals.shopName = shopName;
-  res.locals.origin = req.protocol + '://' + req.get('host');
+  res.locals.origin = publicOrigin(req);
   res.locals.description = 'Petite Botanicals. Small-batch botanical perfume oils, balms and mists made in Canterbury, New Zealand.';
   res.locals.canonical = res.locals.origin + (req.path === '/search' ? '/search' : req.path);
   res.locals.jsonLd = (data) => JSON.stringify(data).replace(/</g, '\\u003c');
@@ -1341,7 +1387,8 @@ app.get('/search', (req, res) => {
 });
 
 app.get('/robots.txt', (req, res) => {
-  const origin = req.protocol + '://' + req.get('host');
+  const origin = publicOrigin(req);
+  res.set('Cache-Control', 'public, max-age=3600');
   res.type('text/plain').send(
     'User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /cart\nDisallow: /checkout\nDisallow: /order\nDisallow: /search\n\nSitemap: ' +
       origin + '/sitemap.xml\n'
@@ -1349,7 +1396,7 @@ app.get('/robots.txt', (req, res) => {
 });
 
 app.get('/llms.txt', (req, res) => {
-  const origin = req.protocol + '://' + req.get('host');
+  const origin = publicOrigin(req);
   res.type('text/plain').send([
     '# Petite Botanicals',
     '',
@@ -1369,15 +1416,23 @@ app.get('/llms.txt', (req, res) => {
 });
 
 app.get('/sitemap.xml', (req, res) => {
-  const origin = req.protocol + '://' + req.get('host');
-  const paths = ['/', '/shop', '/about', '/contact', '/standards', '/glossary', '/faq', '/pickup', '/returns', '/privacy', '/terms'];
-  publicCategories().forEach((cat) => paths.push('/category/' + cat.slug));
-  onSale(db.all('SELECT slug, category_id FROM products WHERE launched = 1 ORDER BY id')).forEach((product) => paths.push('/product/' + product.slug));
-  const xml = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const origin = publicOrigin(req);
+  const urls = sitemapEntries().map((entry) => {
+    const lines = ['  <url>', '    <loc>' + xmlEscape(origin + entry.path) + '</loc>'];
+    if (entry.image) {
+      lines.push('    <image:image>');
+      lines.push('      <image:loc>' + xmlEscape(origin + entry.image) + '</image:loc>');
+      if (entry.title) lines.push('      <image:title>' + xmlEscape(entry.title) + '</image:title>');
+      lines.push('    </image:image>');
+    }
+    lines.push('  </url>');
+    return lines.join('\n');
+  });
   const body = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-  ].concat(paths.map((path) => '  <url><loc>' + xml(origin + path) + '</loc></url>')).concat(['</urlset>']).join('\n');
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
+  ].concat(urls).concat(['</urlset>', '']).join('\n');
+  res.set('Cache-Control', 'public, max-age=3600');
   res.type('application/xml').send(body);
 });
 
