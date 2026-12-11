@@ -23,7 +23,7 @@
           <div class="mega-images">
             <% categories.forEach(function (cat) { %>
               <a class="mega-card" href="/category/<%= cat.slug %>">
-                <img src="<%= menuImageFor(cat, settings) %>" alt="<%= cat.name %>" oncontextmenu="return false;">
+                <img src="<%= sizedMedia(menuImageFor(cat, settings), 480) %>" alt="<%= cat.name %>" width="480" height="480" decoding="async" loading="lazy" oncontextmenu="return false;">
                 <span><%= cat.slug === 'botanical-perfumes' ? cat.name.replace('Botanical ', '') : cat.name %><% if (isComingSoon(cat)) { %> · Coming soon<% } %></span>
               </a>
             <% }) %>

@@ -23,6 +23,26 @@ app.set('trust proxy', 1);
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
+function publicOrigin(req) {
+  const host = String((req && req.get('host')) || '').trim();
+  const name = host.replace(/:\d+$/, '').toLowerCase();
+  if (name === 'petitebotanicals.co.nz' || name === 'www.petitebotanicals.co.nz') return 'https://' + name;
+  const forwarded = String((req && req.get('x-forwarded-proto')) || '').split(',')[0].trim();
+  const proto = forwarded || (req && req.protocol) || 'http';
+  return proto + '://' + (host || 'localhost');
+}
+
+app.use((req, res, next) => {
+  const host = String(req.get('host') || '');
+  const name = host.replace(/:\d+$/, '').toLowerCase();
+  const production = name === 'petitebotanicals.co.nz' || name === 'www.petitebotanicals.co.nz';
+  if (production) res.set('Strict-Transport-Security', 'max-age=15552000');
+  if (!production || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
+  const forwarded = String(req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase();
+  if (forwarded !== 'http') return next();
+  res.redirect(301, 'https://' + name + req.originalUrl);
+});
+
 // Registered before the form parser so the raw body is still available for the signature.
 app.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }), async (req, res) => {
   const webhookSecret = stripeValue('STRIPE_WEBHOOK_SECRET');
@@ -66,23 +86,52 @@ app.use((req, res, next) => {
   next();
 });
 
+function sendOriginalMedia(res, buffer, mime) {
+  res.removeHeader('Pragma');
+  res.set('Cache-Control', 'public, max-age=31536000, immutable');
+  res.set('X-LiteSpeed-Cache-Control', 'public, max-age=31536000');
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.type(mime || 'application/octet-stream').send(buffer);
+}
+
+function sendIcon(res, file) {
+  res.removeHeader('Pragma');
+  res.set('Cache-Control', 'public, max-age=604800');
+  res.set('X-LiteSpeed-Cache-Control', 'public, max-age=604800');
+  res.sendFile(file);
+}
+
+app.get('/favicon.ico', (req, res) => {
+  sendIcon(res, path.join(__dirname, 'public', 'images', 'brand', 'favicon.ico'));
+});
+
+app.get('/apple-touch-icon.png', (req, res) => {
+  sendIcon(res, path.join(__dirname, 'public', 'images', 'brand', 'apple-touch-icon.png'));
+});
+
 app.get('/media/:id', async (req, res) => {
   const id = Number(req.params.id);
-  const row = Number.isInteger(id) && id > 0 ? db.get('SELECT mime, data FROM media WHERE id = ?', [id]) : null;
-  if (!row || row.data == null) return res.status(404).end();
+  if (!Number.isInteger(id) || id < 1) return res.status(404).end();
   const width = images.allowedWidth(req.query.w);
-  if (!width) {
-    res.removeHeader('Pragma');
-    res.set('Cache-Control', 'public, max-age=31536000, immutable');
-    res.set('X-LiteSpeed-Cache-Control', 'public, max-age=31536000');
-    res.set('X-Content-Type-Options', 'nosniff');
-    res.type(row.mime || 'application/octet-stream').send(Buffer.from(row.data));
-    return;
+  if (width) {
+    const cached = images.readCache([String(width), 'media', String(id)]);
+    if (cached) return images.sendWebp(res, cached, true);
+  } else {
+    const cached = images.readCache(['original', String(id)]);
+    const mime = images.readCache(['mime', String(id)]);
+    if (cached && mime) return sendOriginalMedia(res, cached, mime.toString());
   }
+  const row = db.get('SELECT mime, data FROM media WHERE id = ?', [id]);
+  if (!row || row.data == null) return res.status(404).end();
+  const bytes = Buffer.from(row.data);
+  const mime = row.mime || 'application/octet-stream';
+  images.writeCache(['original', String(id)], bytes);
+  images.writeCache(['mime', String(id)], Buffer.from(mime));
+  if (!width) return sendOriginalMedia(res, bytes, mime);
   try {
     const output = await images.cachedResize(
-      [String(width), 'media', String(id), String(row.data.length)],
-      () => Buffer.from(row.data)
+      [String(width), 'media', String(id)],
+      async () => bytes
     );
     images.sendWebp(res, output, true);
   } catch (err) {
@@ -365,8 +414,8 @@ function stockProblems(cart) {
 
 function shopOrigin(req) {
   if (publicUrl) return String(publicUrl).replace(/\/$/, '');
-  if (req) return req.protocol + '://' + req.get('host');
-  return '';
+  if (req) return publicOrigin(req);
+  return 'https://petitebotanicals.co.nz';
 }
 
 function presentItems(order) {
@@ -1013,6 +1062,12 @@ function menuImageFor(cat, settings) {
   return saved || MENU_SAMPLES[cat.slug] || '/images/brand/meadow.jpg';
 }
 
+function sizedMedia(src, width) {
+  const value = String(src || '');
+  if (value.startsWith('/media/') && !/[?&]w=/.test(value)) return value + '?w=' + width;
+  return value;
+}
+
 const COMING_SOON_DEFAULTS = ['botanical-perfumes'];
 
 function ensureComingSoon() {
@@ -1150,6 +1205,7 @@ app.use((req, res, next) => {
   res.locals.categories = publicCategories(res.locals.settings);
   res.locals.allCategories = categories();
   res.locals.menuImageFor = menuImageFor;
+  res.locals.sizedMedia = sizedMedia;
   res.locals.liveImage = liveImage;
   res.locals.responsiveImage = (src, kind) => images.imageAttrs(liveImage(src), kind || 'card');
   res.locals.isHidden = (cat) => isHidden(cat, res.locals.settings);
@@ -1165,7 +1221,7 @@ app.use((req, res, next) => {
   res.locals.contentBlocks = (raw) => parsePolicy(raw || '').blocks;
   res.locals.textBlocks = aboutBlocks;
   res.locals.shopName = shopName;
-  res.locals.origin = req.protocol + '://' + req.get('host');
+  res.locals.origin = publicOrigin(req);
   res.locals.description = 'Petite Botanicals. Small-batch botanical perfume oils, balms and mists made in Canterbury, New Zealand.';
   res.locals.canonical = res.locals.origin + (req.path === '/search' ? '/search' : req.path);
   res.locals.jsonLd = (data) => JSON.stringify(data).replace(/</g, '\\u003c');
@@ -1214,17 +1270,44 @@ const HOME_COLLECTION_LINES = {
   'mist-sprays': 'Magnesium mists for underarms and everyday body care.',
 };
 
-app.get('/', (req, res) => {
-  const settings = settingsMap();
-  const featured = onSale(db.all(
+function featuredRows() {
+  return db.all(
     `SELECT p.*, c.name AS category_name, c.slug AS category_slug
      FROM products p JOIN categories c ON c.id = p.category_id
      WHERE p.featured = 1 AND p.launched = 1 ORDER BY c.sort_order, p.id`
-  ), settings);
-  const launchedCounts = {};
+  );
+}
+
+function launchedCountMap() {
+  const counts = {};
   db.all('SELECT category_id, COUNT(*) AS n FROM products WHERE launched = 1 GROUP BY category_id').forEach((row) => {
-    launchedCounts[row.category_id] = Number(row.n) || 0;
+    counts[row.category_id] = Number(row.n) || 0;
   });
+  return counts;
+}
+
+function shopRows() {
+  return db.all(
+    `SELECT p.*, c.name AS category_name, c.slug AS category_slug
+     FROM products p JOIN categories c ON c.id = p.category_id
+     WHERE p.launched = 1
+     ORDER BY c.sort_order, p.id`
+  );
+}
+
+function warmCatalog() {
+  settingsMap();
+  categories();
+  featuredRows();
+  launchedCountMap();
+  shopRows();
+  allTestimonials();
+}
+
+app.get('/', (req, res) => {
+  const settings = settingsMap();
+  const featured = onSale(featuredRows(), settings);
+  const launchedCounts = launchedCountMap();
   const cats = publicCategories(settings).map((cat) => {
     const video = COLLECTION_VIDEOS[cat.slug] || '';
     const comingSoon = isComingSoon(cat, settings);
@@ -1234,7 +1317,7 @@ app.get('/', (req, res) => {
       video,
       videoType: video.endsWith('.mov') ? 'video/quicktime' : 'video/mp4',
       line: comingSoon ? 'Coming soon.' : (customLine || HOME_COLLECTION_LINES[cat.slug] || ''),
-      still: video ? '' : (liveImage(cat.hero_image) || menuImageFor(cat, settings)),
+      still: video ? '' : sizedMedia(liveImage(cat.hero_image) || menuImageFor(cat, settings), 960),
       comingSoon,
     });
   });
@@ -1258,12 +1341,7 @@ app.get('/', (req, res) => {
 
 app.get('/shop', (req, res) => {
   const settings = settingsMap();
-  const products = onSale(db.all(
-    `SELECT p.*, c.name AS category_name, c.slug AS category_slug
-     FROM products p JOIN categories c ON c.id = p.category_id
-     WHERE p.launched = 1
-     ORDER BY c.sort_order, p.id`
-  ), settings);
+  const products = onSale(shopRows(), settings);
   res.render('shop', { title: 'Shop', settings, products });
 });
 
@@ -1341,7 +1419,7 @@ app.get('/search', (req, res) => {
 });
 
 app.get('/robots.txt', (req, res) => {
-  const origin = req.protocol + '://' + req.get('host');
+  const origin = publicOrigin(req);
   res.type('text/plain').send(
     'User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /cart\nDisallow: /checkout\nDisallow: /order\nDisallow: /search\n\nSitemap: ' +
       origin + '/sitemap.xml\n'
@@ -1349,7 +1427,7 @@ app.get('/robots.txt', (req, res) => {
 });
 
 app.get('/llms.txt', (req, res) => {
-  const origin = req.protocol + '://' + req.get('host');
+  const origin = publicOrigin(req);
   res.type('text/plain').send([
     '# Petite Botanicals',
     '',
@@ -1369,7 +1447,7 @@ app.get('/llms.txt', (req, res) => {
 });
 
 app.get('/sitemap.xml', (req, res) => {
-  const origin = req.protocol + '://' + req.get('host');
+  const origin = publicOrigin(req);
   const paths = ['/', '/shop', '/about', '/contact', '/standards', '/glossary', '/faq', '/pickup', '/returns', '/privacy', '/terms'];
   publicCategories().forEach((cat) => paths.push('/category/' + cat.slug));
   onSale(db.all('SELECT slug, category_id FROM products WHERE launched = 1 ORDER BY id')).forEach((product) => paths.push('/product/' + product.slug));
@@ -1655,7 +1733,7 @@ app.post('/contact', async (req, res) => {
   const noteId = saveContactNote(note, inbox);
   let detail = '';
   try {
-    const result = await deliverContact(note, inbox, req.protocol + '://' + req.get('host'));
+    const result = await deliverContact(note, inbox, publicOrigin(req));
     recordContactNote(noteId, result);
     if (result && result.ok) {
       const next = contactThanks(testimonial, result.copy);
@@ -2970,6 +3048,7 @@ app.use((err, req, res, next) => {
   res.locals.admin = !!res.locals.admin;
   res.locals.flash = res.locals.flash || null;
   res.locals.menuImageFor = res.locals.menuImageFor || function () { return '/images/brand/logo.png'; };
+  res.locals.sizedMedia = res.locals.sizedMedia || function (src) { return src; };
   res.locals.liveImage = res.locals.liveImage || liveImage;
   res.locals.responsiveImage = res.locals.responsiveImage || function () { return null; };
   res.locals.isHidden = res.locals.isHidden || function () { return false; };
@@ -2984,13 +3063,17 @@ app.use((err, req, res, next) => {
 
 db.init()
   .then(() => {
-    ensureCollectionLanguage();
-    ensureProductMockups();
-    ensureFaqs();
-    ensureLocalCollection();
-    ensureComingSoon();
-    ensurePageCopy();
-    ensureCopyPolish();
+    if (!db.bootStampMatches()) {
+      ensureCollectionLanguage();
+      ensureProductMockups();
+      ensureFaqs();
+      ensureLocalCollection();
+      ensureComingSoon();
+      ensurePageCopy();
+      ensureCopyPolish();
+      db.markBootStamp();
+    }
+    warmCatalog();
     app.listen(PORT, '0.0.0.0', () => {
       const pruneTimer = setInterval(function pruneSessions() {
         const now = Date.now();

@@ -1,7 +1,7 @@
 <%- include('partials/head') %>
 <%- include('partials/header') %>
 <main>
-  <% var heroImage = liveImage(category.hero_image); %>
+  <% var heroImage = sizedMedia(liveImage(category.hero_image), 1280); %>
   <% if (category.slug === 'balms' || category.slug === 'mist-sprays') { %>
   <section class="page-banner">
     <% if (category.slug === 'balms') { %>
