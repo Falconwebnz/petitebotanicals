@@ -31,7 +31,7 @@
         <p class="muted">These pictures sit after the category names in the Shop menu. The samples below are used until you upload a replacement.</p>
         <% allCategories.forEach(function (cat) { %>
           <label for="menu-image-<%= cat.slug %>"><%= cat.name %><% if (isHidden(cat)) { %> · Off the website<% } %></label>
-          <p class="menu-sample"><img src="<%= menuImageFor(cat, settings) %>" alt=""></p>
+          <p class="menu-sample"><img src="<%= sizedMedia(menuImageFor(cat, settings), 480) %>" alt=""></p>
           <input id="menu-image-<%= cat.slug %>" name="menu_image_<%= cat.slug %>" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
         <% }) %>
         <p style="margin-top:1rem;"><button class="btn-still" type="submit">Save homepage</button></p>
