@@ -76,6 +76,97 @@
     });
   }
 
+  function startHeaderSearch() {
+    var form = document.querySelector('.header-tools .search-form');
+    if (!form) return;
+    var toggle = form.querySelector('.search-toggle');
+    var field = form.querySelector('.search-field');
+    var input = form.querySelector('input[name="q"]');
+    var closeBtn = form.querySelector('.search-close');
+    if (!toggle || !field || !input || !closeBtn) return;
+
+    var skipOpen = false;
+
+    function isOpen() {
+      return form.classList.contains('is-open');
+    }
+
+    function openSearch() {
+      form.classList.add('is-open');
+      toggle.setAttribute('aria-expanded', 'true');
+      field.removeAttribute('aria-hidden');
+      input.removeAttribute('tabindex');
+      closeBtn.removeAttribute('tabindex');
+      input.focus();
+    }
+
+    function closeSearch(restoreFocus) {
+      if (!isOpen()) return;
+      form.classList.remove('is-open');
+      toggle.setAttribute('aria-expanded', 'false');
+      field.setAttribute('aria-hidden', 'true');
+      input.setAttribute('tabindex', '-1');
+      closeBtn.setAttribute('tabindex', '-1');
+      if (restoreFocus) {
+        skipOpen = true;
+        toggle.focus();
+        window.setTimeout(function () { skipOpen = false; }, 0);
+      }
+    }
+
+    if ((input.value || '').replace(/^\s+|\s+$/g, '')) {
+      form.classList.add('is-open');
+      toggle.setAttribute('aria-expanded', 'true');
+    } else {
+      field.setAttribute('aria-hidden', 'true');
+      input.setAttribute('tabindex', '-1');
+      closeBtn.setAttribute('tabindex', '-1');
+    }
+
+    toggle.addEventListener('click', function () {
+      openSearch();
+    });
+
+    toggle.addEventListener('focus', function () {
+      if (skipOpen) return;
+      openSearch();
+    });
+
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'Tab' && event.shiftKey) {
+        skipOpen = true;
+        window.setTimeout(function () { skipOpen = false; }, 0);
+      }
+    });
+
+    closeBtn.addEventListener('click', function () {
+      closeSearch(true);
+    });
+
+    form.addEventListener('focusout', function (event) {
+      var next = event.relatedTarget;
+      if (next && form.contains(next)) return;
+      if (next) {
+        closeSearch(false);
+        return;
+      }
+      window.setTimeout(function () {
+        if (!form.contains(document.activeElement)) closeSearch(false);
+      }, 0);
+    });
+
+    document.addEventListener('click', function (event) {
+      if (!isOpen() || form.contains(event.target)) return;
+      closeSearch(false);
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' || !isOpen()) return;
+      event.preventDefault();
+      closeSearch(true);
+    });
+  }
+
   function startSectionLink() {
     var id = '';
     try { id = decodeURIComponent((location.hash || '').replace(/^#/, '')); } catch (error) { return; }
@@ -350,6 +441,7 @@
     startSliders();
     startToTop();
     startShopMenu();
+    startHeaderSearch();
     startRail();
     startSectionLink();
     startFaq();
