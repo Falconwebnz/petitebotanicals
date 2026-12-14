@@ -12,6 +12,7 @@ const { MOCK_POOLS } = require('./lib/seed');
 const { REVIEWED, FAQ_TOPICS, CATEGORY_FAQS, PRODUCT_FAQS, GENERAL_FAQS, categoryHeading } = require('./lib/faq-copy');
 const { fingerprint, withoutGlossaryPrompt, CATEGORY_COPY, PRODUCT_COPY, PRODUCT_RENAMES, FAQ_EDITS, FAQ_TEXT_FIXES } = require('./lib/copy-polish');
 const orders = require('./lib/orders');
+const zoho = require('./lib/zoho');
 const images = require('./lib/images');
 const correspondence = require('./lib/correspondence');
 
@@ -595,6 +596,11 @@ async function finishPaidOrder(session, origin) {
     await correspondPaid(orderId, origin);
   } catch (err) {
     console.error('Paid order ' + orderId + ' was recorded. The correspondence was not.');
+  }
+  try {
+    await zoho.postPaidOrder(db, orderId);
+  } catch (err) {
+    console.error('Paid order ' + orderId + ' was recorded. Zoho was not updated.');
   }
   return db.get('SELECT * FROM orders WHERE id = ?', [orderId]);
 }
@@ -1251,6 +1257,15 @@ function productFields(body, file, existing) {
     launched: existing && Number(existing.launched) ? 1 : 0,
     in_stock: existing && Number(existing.launched) && readStock(body.stock) > 0 ? 1 : 0,
     is_starter: body.is_starter ? 1 : 0,
+    sku: zoho.cleanSku(body.sku),
+  };
+}
+
+function zohoDesk() {
+  const last = zoho.lastSync(db);
+  return {
+    zohoConfigured: zoho.configured(),
+    zohoSync: last ? { at: orders.shopWhen(last.at), message: last.message } : null,
   };
 }
 
@@ -2092,7 +2107,33 @@ app.get('/admin', requireAdmin, (req, res) => {
     ready: db.get("SELECT COUNT(*) AS n FROM orders WHERE status = 'ready'").n,
     unfinished: db.get("SELECT COUNT(*) AS n FROM orders WHERE status IN ('draft', 'checkout') AND (customer_email != '' OR customer_phone != '')").n,
   };
-  res.render('admin/dashboard', { title: 'Desk', counts });
+  res.render('admin/dashboard', Object.assign({ title: 'Desk', counts }, zohoDesk()));
+});
+
+app.post('/admin/zoho/sync', requireAdmin, async (req, res) => {
+  let message = 'Zoho sync did not run. Nothing on the shop was changed.';
+  try {
+    const result = await zoho.syncFromInventory(db);
+    if (result && result.message) message = result.message;
+  } catch (err) {
+    console.error('Zoho product sync did not finish.');
+  }
+  req.session.flash = message;
+  const referer = String(req.get('referer') || '');
+  res.redirect(referer.includes('/admin/products') ? '/admin/products' : '/admin');
+});
+
+app.post('/admin/orders/:id/zoho', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  let message = 'That order was not sent to Zoho. It is still paid on the shop.';
+  try {
+    const result = await zoho.postPaidOrder(db, id, { retry: true });
+    if (result && result.message) message = result.message;
+  } catch (err) {
+    console.error('Order ' + id + ' was not sent to Zoho.');
+  }
+  req.session.flash = message;
+  res.redirect('/admin/orders/' + id);
 });
 
 function orderView(order, origin) {
@@ -2217,6 +2258,11 @@ app.post('/admin/orders/recover-stripe', requireAdmin, async (req, res) => {
       const id = applyPaidCheckoutSession(session);
       if (id) {
         await correspondPaid(id, shopOrigin(req));
+        try {
+          await zoho.postPaidOrder(db, id);
+        } catch (err) {
+          console.error('Recovered order ' + id + ' was not sent to Zoho.');
+        }
         filled += 1;
       }
     } catch (err) {
@@ -2232,7 +2278,7 @@ app.post('/admin/orders/recover-stripe', requireAdmin, async (req, res) => {
 app.get('/admin/orders/:id', requireAdmin, (req, res) => {
   const order = loadOrder(Number(req.params.id));
   if (!order) return res.redirect('/admin/orders');
-  res.render('admin/order', Object.assign({ title: 'Order ' + orders.orderNumber(order.id) }, orderView(order, shopOrigin(req))));
+  res.render('admin/order', Object.assign({ title: 'Order ' + orders.orderNumber(order.id) }, orderView(order, shopOrigin(req)), zohoDesk()));
 });
 
 app.post('/admin/orders/:id/customer', requireAdmin, (req, res) => {
@@ -2361,7 +2407,7 @@ app.get('/admin/products', requireAdmin, (req, res) => {
      JOIN categories c ON c.id = p.category_id
      ORDER BY c.sort_order, p.name`
   );
-  res.render('admin/products', { title: 'Products', products });
+  res.render('admin/products', Object.assign({ title: 'Products', products }, zohoDesk()));
 });
 
 app.get('/admin/products/new', requireAdmin, (req, res) => {
@@ -2384,6 +2430,7 @@ app.get('/admin/products/new', requireAdmin, (req, res) => {
       stock: 0,
       launched: 0,
       is_starter: 0,
+      sku: '',
     },
     action: '/admin/products',
   });
@@ -2404,8 +2451,8 @@ app.post('/admin/products', requireAdmin, (req, res) => {
     const id = db.run(
       `INSERT INTO products (
         slug, category_id, name, price_cents, size, short_description, long_description,
-        notes, ingredients, how_to_use, precautions, image, featured, in_stock, stock, launched, is_starter
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        notes, ingredients, how_to_use, precautions, image, featured, in_stock, stock, launched, is_starter, sku
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         slug,
         fields.category_id,
@@ -2424,6 +2471,7 @@ app.post('/admin/products', requireAdmin, (req, res) => {
         fields.stock,
         fields.launched,
         fields.is_starter,
+        fields.sku,
       ]
     );
     db.save();
@@ -2462,7 +2510,7 @@ app.post('/admin/products/:id', requireAdmin, (req, res) => {
       `UPDATE products SET
         slug = ?, category_id = ?, name = ?, price_cents = ?, size = ?,
         short_description = ?, long_description = ?, notes = ?, ingredients = ?,
-        how_to_use = ?, precautions = ?, image = ?, featured = ?, in_stock = ?, stock = ?, launched = ?, is_starter = ?
+        how_to_use = ?, precautions = ?, image = ?, featured = ?, in_stock = ?, stock = ?, launched = ?, is_starter = ?, sku = ?
        WHERE id = ?`,
       [
         slug,
@@ -2482,6 +2530,7 @@ app.post('/admin/products/:id', requireAdmin, (req, res) => {
         fields.stock,
         fields.launched,
         fields.is_starter,
+        fields.sku,
         id,
       ]
     );
