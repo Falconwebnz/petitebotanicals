@@ -145,43 +145,14 @@
   <% if (typeof preloadImage !== 'undefined' && preloadImage) { %>
   <link rel="preload" as="image" href="<%= preloadImage %>" fetchpriority="high"<% if (String(preloadImage).endsWith('.webp')) { %> type="image/webp"<% } %>>
   <% } %>
-  <% if (siteOrigin && typeof jsonLd === 'function' && !privatePage) { %>
-  <script type="application/ld+json"><%- jsonLd({
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'WebSite',
-        '@id': siteOrigin + '/#website',
-        name: brand,
-        url: siteOrigin + '/',
-        description: fallbackDescription,
-        inLanguage: 'en-NZ',
-        publisher: { '@id': siteOrigin + '/#store' }
-      },
-      {
-        '@type': 'Store',
-        '@id': siteOrigin + '/#store',
-        name: brand,
-        description: fallbackDescription,
-        url: siteOrigin + '/',
-        image: siteOrigin + '/images/brand/meadow.jpg',
-        logo: siteOrigin + '/images/brand/logo.png',
-        email: (settings && settings.contact_email) || 'hello@petitebotanicals.co.nz',
-        currenciesAccepted: 'NZD',
-        address: {
-          '@type': 'PostalAddress',
-          addressLocality: 'Rangiora',
-          addressRegion: 'Canterbury',
-          addressCountry: 'NZ'
-        },
-        areaServed: {
-          '@type': 'City',
-          name: 'Rangiora',
-          containedInPlace: 'Canterbury, New Zealand'
-        }
-      }
-    ]
-  }) %></script>
+  <% if (!privatePage && siteOrigin) { %>
+  <link rel="describedby" href="<%= siteOrigin %>/llms.txt" type="text/plain">
+  <% if (here === '/') { %>
+  <link rel="alternate" href="<%= siteOrigin %>/index.md" type="text/markdown" title="Markdown version">
+  <% } %>
+  <% } %>
+  <% if (siteOrigin && typeof jsonLd === 'function' && !privatePage && typeof schemaGraph !== 'undefined' && schemaGraph) { %>
+  <script type="application/ld+json"><%- jsonLd(schemaGraph) %></script>
   <% } %>
   <link rel="icon" href="/images/brand/favicon.ico" sizes="48x48">
   <link rel="icon" type="image/png" href="/images/brand/favicon-48.png" sizes="48x48">

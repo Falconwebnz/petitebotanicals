@@ -14,6 +14,7 @@ const { fingerprint, withoutGlossaryPrompt, CATEGORY_COPY, PRODUCT_COPY, PRODUCT
 const orders = require('./lib/orders');
 const images = require('./lib/images');
 const correspondence = require('./lib/correspondence');
+const agent = require('./lib/agent');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -1225,6 +1226,7 @@ app.use((req, res, next) => {
   res.locals.description = 'Petite Botanicals. Small-batch botanical perfume oils, balms and mists made in Canterbury, New Zealand.';
   res.locals.canonical = res.locals.origin + (req.path === '/search' ? '/search' : req.path);
   res.locals.jsonLd = (data) => JSON.stringify(data).replace(/</g, '\\u003c');
+  res.locals.schemaGraph = agent.businessGraph(res.locals.origin, res.locals.settings.contact_email);
   next();
 });
 
@@ -1304,6 +1306,22 @@ function warmCatalog() {
   allTestimonials();
 }
 
+function publicCatalog(req) {
+  const settings = settingsMap();
+  return {
+    origin: publicOrigin(req),
+    email: settings.contact_email || agent.CONTACT_EMAIL,
+    products: onSale(shopRows(), settings),
+    categories: publicCategories(settings).map((cat) => ({ name: cat.name, slug: cat.slug })),
+  };
+}
+
+function featuredForAgents(settings) {
+  const featured = onSale(featuredRows(), settings);
+  if (featured.length) return featured.slice(0, 12);
+  return onSale(shopRows(), settings).slice(0, 8);
+}
+
 app.get('/', (req, res) => {
   const settings = settingsMap();
   const featured = onSale(featuredRows(), settings);
@@ -1328,6 +1346,22 @@ app.get('/', (req, res) => {
   });
   const testimonials = allTestimonials().filter((row) => Number(row.published));
   const hero = liveImage(settings.hero_image) || '/images/brand/meadow.jpg';
+  const origin = publicOrigin(req);
+  const agentProducts = featuredForAgents(settings);
+  const agentFaqs = db.all(
+    'SELECT question, answer FROM faqs WHERE category_id = 0 AND product_id IS NULL ORDER BY sort_order, id LIMIT 8'
+  );
+  res.locals.schemaGraph = agent.homepageGraph(origin, {
+    email: settings.contact_email,
+    products: agentProducts,
+    faqs: agentFaqs,
+  });
+  res.set('Link', agent.linkHeader(origin));
+  res.set('Vary', 'Accept');
+  if (agent.wantsMarkdown(req.get('accept'))) {
+    res.type('text/markdown').send(agent.homepageMarkdown(origin, { email: settings.contact_email, products: agentProducts }));
+    return;
+  }
   res.render('home', {
     title: 'Home',
     settings,
@@ -1419,31 +1453,20 @@ app.get('/search', (req, res) => {
 });
 
 app.get('/robots.txt', (req, res) => {
-  const origin = publicOrigin(req);
-  res.type('text/plain').send(
-    'User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /cart\nDisallow: /checkout\nDisallow: /order\nDisallow: /search\n\nSitemap: ' +
-      origin + '/sitemap.xml\n'
-  );
+  res.type('text/plain').send(agent.robotsTxt(publicOrigin(req)));
 });
 
 app.get('/llms.txt', (req, res) => {
+  const catalog = publicCatalog(req);
+  res.type('text/plain').send(agent.llmsTxt(catalog.origin, catalog.categories));
+});
+
+app.get('/index.md', (req, res) => {
+  const settings = settingsMap();
   const origin = publicOrigin(req);
-  res.type('text/plain').send([
-    '# Petite Botanicals',
-    '',
-    'Petite Botanicals is a small-batch shop in Rangiora, Canterbury, New Zealand.',
-    'It makes botanical perfume oils, balms, and mists with no synthetic fragrance.',
-    'Orders are click and collect from a lockbox in Rangiora. Nothing is posted.',
-    '',
-    'Shop: ' + origin + '/shop',
-    'About: ' + origin + '/about',
-    'Click and collect: ' + origin + '/pickup',
-    'Contact: ' + origin + '/contact',
-    'Standards: ' + origin + '/standards',
-    'FAQs: ' + origin + '/faq',
-    'Glossary: ' + origin + '/glossary',
-    '',
-  ].join('\n'));
+  res.set('Link', agent.linkHeader(origin));
+  res.set('Vary', 'Accept');
+  res.type('text/markdown').send(agent.homepageMarkdown(origin, { email: settings.contact_email, products: featuredForAgents(settings) }));
 });
 
 app.get('/sitemap.xml', (req, res) => {
@@ -1451,12 +1474,54 @@ app.get('/sitemap.xml', (req, res) => {
   const paths = ['/', '/shop', '/about', '/contact', '/standards', '/glossary', '/faq', '/pickup', '/returns', '/privacy', '/terms'];
   publicCategories().forEach((cat) => paths.push('/category/' + cat.slug));
   onSale(db.all('SELECT slug, category_id FROM products WHERE launched = 1 ORDER BY id')).forEach((product) => paths.push('/product/' + product.slug));
-  const xml = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const body = [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-  ].concat(paths.map((path) => '  <url><loc>' + xml(origin + path) + '</loc></url>')).concat(['</urlset>']).join('\n');
-  res.type('application/xml').send(body);
+  res.type('application/xml').send(agent.sitemapXml(origin, paths));
+});
+
+function sendMcp(res, result) {
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Access-Control-Allow-Headers', 'Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version');
+  res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  if (result.status === 202) return res.status(202).end();
+  res.status(result.status || 200).json(result.body);
+}
+
+app.options('/mcp', (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Access-Control-Allow-Headers', 'Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version');
+  res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.status(204).end();
+});
+
+app.get('/mcp', (req, res) => {
+  const card = agent.serverCard(publicOrigin(req));
+  res.set('Access-Control-Allow-Origin', '*');
+  res.json({
+    name: card.name,
+    version: card.version,
+    endpoint: card.endpoint,
+    protocolVersion: card.protocolVersion,
+    capabilities: card.capabilities,
+    instructions: 'POST JSON-RPC 2.0. Methods: initialize, ping, tools/list, tools/call.',
+  });
+});
+
+app.post('/mcp', express.raw({ type: () => true, limit: '64kb' }), (req, res) => {
+  let body;
+  try {
+    const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+    body = JSON.parse(raw);
+  } catch (err) {
+    return sendMcp(res, { status: 400, body: { jsonrpc: '2.0', error: { code: -32700, message: 'Parse error' }, id: null } });
+  }
+  if (!body || typeof body !== 'object') {
+    return sendMcp(res, { status: 400, body: { jsonrpc: '2.0', error: { code: -32700, message: 'Parse error' }, id: null } });
+  }
+  sendMcp(res, agent.dispatchMcp(body, publicCatalog(req)));
+});
+
+app.get('/.well-known/mcp/server-card.json', (req, res) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  res.json(agent.serverCard(publicOrigin(req)));
 });
 
 app.get('/category/:slug', (req, res) => {
@@ -1519,6 +1584,9 @@ app.get('/faq', (req, res) => {
       [topic.id]
     ),
   }));
+  const graph = agent.businessGraph(publicOrigin(req), settingsMap().contact_email);
+  graph['@graph'].push(agent.faqGraph(publicOrigin(req), groups));
+  res.locals.schemaGraph = graph;
   res.render('faq', { title: 'FAQs', groups });
 });
 
@@ -3036,6 +3104,10 @@ app.use((req, res) => {
 app.use((err, req, res, next) => {
   console.error(err);
   if (res.headersSent) return next(err);
+  if (req.path === '/mcp' || req.path === '/.well-known/mcp/server-card.json') {
+    res.set('Access-Control-Allow-Origin', '*');
+    return res.status(400).json({ jsonrpc: '2.0', error: { code: -32700, message: 'Parse error' }, id: null });
+  }
   res.locals.categories = res.locals.categories || [];
   res.locals.allCategories = res.locals.allCategories || res.locals.categories;
   res.locals.cartCount = res.locals.cartCount || 0;
