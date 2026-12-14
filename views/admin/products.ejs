@@ -8,6 +8,7 @@
         <h1 class="serif" style="font-size:3rem;margin:0;">Products</h1>
         <a class="btn-still" href="/admin/products/new">Add a product</a>
       </div>
+      <%- include('../partials/zoho-sync') %>
       <div class="desk-table-wrap" style="overflow-x:auto;">
         <table class="desk-table">
           <thead>
@@ -17,7 +18,7 @@
             <% products.forEach(function (product) { %>
               <tr>
                 <td><% if (product.image && !liveImage(product.image)) { %><span class="stock-flag out">Image missing</span><% } else if (product.image) { %><img class="thumb" src="<%= sizedMedia(product.image, 240) %>" alt=""><% } %></td>
-                <td><a href="/product/<%= product.slug %>" target="_blank" rel="noopener"><%= product.name %></a><div class="muted"><%= product.size %></div></td>
+                <td><a href="/product/<%= product.slug %>" target="_blank" rel="noopener"><%= product.name %></a><div class="muted"><%= product.size %><% if (product.sku) { %> · SKU <%= product.sku %><% } %></div></td>
                 <td><%= product.category_name %><% if (isHidden({ slug: product.category_slug })) { %><div class="muted">Off the website</div><% } %></td>
                 <td><%= nzd(product.price_cents) %></td>
                 <td>
