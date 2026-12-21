@@ -1,0 +1,16 @@
+<div class="form-card" style="margin-top:1.5rem;max-width:40rem;">
+  <h2>Zoho Books and Inventory</h2>
+  <% if (zohoConfigured) { %>
+    <p>Zoho is connected. Sync brings product quantities in from Zoho Inventory. A paid shop order is sent out as one Zoho invoice.</p>
+  <% } else { %>
+    <p>Zoho is not set up yet. The shop, checkout, and emails keep working as they do now.</p>
+  <% } %>
+  <% if (zohoSync && zohoSync.message) { %>
+    <p class="fine">Last sync<% if (zohoSync.at) { %> · <%= zohoSync.at %><% } %>: <%= zohoSync.message %></p>
+  <% } else { %>
+    <p class="fine">No sync has been run yet.</p>
+  <% } %>
+  <form method="post" action="/admin/zoho/sync">
+    <button class="btn-still" type="submit">Sync products from Zoho</button>
+  </form>
+</div>

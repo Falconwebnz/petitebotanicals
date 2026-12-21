@@ -18,6 +18,9 @@
         <input id="price" name="price" type="text" inputmode="decimal" value="<%= (product.price_cents / 100).toFixed(2) %>">
         <label for="size">Size</label>
         <input id="size" name="size" type="text" value="<%= product.size || '' %>">
+        <label for="sku">SKU</label>
+        <input id="sku" name="sku" type="text" maxlength="80" value="<%= product.sku || '' %>" autocomplete="off">
+        <p class="muted">Use the same SKU as the item in Zoho Inventory. That is how a sync updates this product instead of adding another one.</p>
         <label for="short_description">Short description</label>
         <textarea id="short_description" name="short_description"><%= product.short_description || '' %></textarea>
         <label for="notes">Notes</label>
