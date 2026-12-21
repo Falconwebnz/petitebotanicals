@@ -49,8 +49,9 @@
           <% } %>
           <form class="contact-form" method="post" action="/contact">
             <div class="visually-hidden" aria-hidden="true">
-              <label for="company">Company</label>
-              <input id="company" name="company" type="text" tabindex="-1" autocomplete="off">
+              <%# A checkbox, because browsers autofill hidden text fields and real notes were lost. %>
+              <label for="leave-unticked">Leave this box unticked</label>
+              <input id="leave-unticked" name="leave_unticked" type="checkbox" value="1" tabindex="-1">
             </div>
             <div class="contact-fields">
               <div>

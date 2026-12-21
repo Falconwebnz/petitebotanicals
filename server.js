@@ -1642,7 +1642,7 @@ function readContact(body) {
   }
   if (testimonial && !permit) errors.permit = 'Tick this if you’re happy for us to show your words and your name.';
   if (testimonial && showTown && town.length < 2) errors.town = 'Add the town you’d like us to show.';
-  return { name, email, topic, message, permit, showTown, town, errors, honey: String(body.company || '').trim() };
+  return { name, email, topic, message, permit, showTown, town, errors, trapped: Boolean(body.leave_unticked) };
 }
 
 function saveTestimonialDraft(note) {
@@ -1786,13 +1786,16 @@ app.post('/contact', async (req, res) => {
   const note = readContact(req.body || {});
   const inbox = contactInbox();
   const json = wantsJson(req);
-  if (note.honey) {
-    const next = '/contact?sent=1';
-    if (json) return res.json({ ok: true, next });
-    return res.redirect(next);
+  if (note.trapped) {
+    console.warn('Contact note not sent: the hidden box was ticked.');
+    return renderContact(res, { note, sendFailed: true, mailto: contactMailto(note, inbox) });
   }
-  if (Object.keys(note.errors).length) return renderContact(res, { note, errors: note.errors });
+  if (Object.keys(note.errors).length) {
+    console.warn('Contact note not sent: check ' + Object.keys(note.errors).join(', ') + '.');
+    return renderContact(res, { note, errors: note.errors });
+  }
   if (tooManyNotes(req.ip)) {
+    console.warn('Contact note not sent: too many notes from one address.');
     return renderContact(res, { note, limited: true, mailto: contactMailto(note, inbox) });
   }
   rememberNote(req.ip);
